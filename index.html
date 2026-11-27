@@ -37,6 +37,7 @@
   <main>
     <div id="status" class="status" hidden></div>
     <div id="load" class="load" role="group" aria-label="Tipo di bucato"></div>
+    <div id="setup" class="setup"></div>
     <section id="hero" class="hero"><p class="muted">Caricamento…</p></section>
     <h2 class="sec">Dettaglio giorno per giorno</h2>
     <section id="days" class="days"></section>
@@ -55,17 +56,30 @@
       <p>Per ogni ora da ~1,5 h dopo l’alba al tramonto si calcola l’evaporazione da un tessuto bagnato appeso in verticale
         con l’equazione di Penman: <i>λE = (Δ·Rn + 2·h·VPD)/(Δ+γ)</i>.</p>
       <ul>
-        <li><b>Umidità</b>: entra come deficit di pressione di vapore (VPD); nell’ultimo 25% dell’asciugatura l’acqua è legata
-          alle fibre e l’evaporazione rallenta tanto più quanto l’aria è umida (sopra l’85% quasi si ferma).</li>
-        <li><b>Sole</b>: radiazione diretta su un telo verticale (il sole basso d’inverno lo colpisce meglio di una superficie
-          orizzontale), diffusa e riflessa dal suolo, meno la perdita infrarossa verso il cielo sereno.</li>
-        <li><b>Vento</b>: coefficiente di scambio h = 2,8 + 3,0·u (Watmuff 1977), con il vento a 10 m ridotto all’altezza dello stendino.</li>
+        <li><b>Dove e come stendi</b>: il vento allo stendino è circa metà di quello a 10 m in giardino e un terzo sul balcone.
+          Su uno stendino i capi interni sono all’ombra di quelli esterni e ricevono meno aria. Sul balcone il sole diretto arriva
+          solo quando è davanti alla facciata e abbastanza basso da passare sotto il balcone di sopra. In giardino, se lo stendino è
+          vicino alla casa, è in ombra quando il sole sta dietro la casa ed è più basso di circa 45° (d’inverno, sul lato nord, quasi sempre).
+          Conta anche la direzione del vento: un balcone esposto al vento ne riceve circa una volta e mezza la media, uno sottovento
+          circa la metà; in giardino la casa ripara lo stendino quando il vento arriva da dietro. Sotto i 5 km/h la direzione
+          prevista è quasi casuale e non viene considerata.</li>
+        <li><b>Sole</b>: radiazione diretta, diffusa e riflessa dal suolo sui capi verticali, meno la perdita infrarossa verso il cielo sereno.</li>
+        <li><b>Vento</b>: coefficiente di scambio h = 2,8 + 3,0·u (Watmuff 1977).</li>
+        <li><b>Umidità</b>: entra come deficit di pressione di vapore (VPD). L’ultima parte dell’acqua è legata alle fibre del cotone:
+          esce sempre più lentamente e si ferma all’umidità di equilibrio con l’aria. Se l’aria attorno ai panni resta sopra il ~75%
+          (giornate grigie e umide), il cotone non arriva mai asciutto. Il sole scalda i panni e abbassa l’umidità sulla loro superficie:
+          per questo d’inverno asciuga col sole e non col grigio.</li>
+        <li><b>Gelo</b>: sotto 0 °C il ghiaccio sublima solo se l’umidità è sotto la saturazione sul ghiaccio (≈ 91% a −10 °C).</li>
       </ul>
-      <p>L’acqua da togliere dipende dal carico: leggero 0,3, misto 0,5, pesante 0,8 kg per m² di tessuto (dopo centrifuga).</p>
+      <p>L’acqua da togliere dipende dal carico e dalla centrifuga. Dopo 1200 giri il cotone trattiene il 53% del suo peso
+        (70% a 800 giri, 40% a 1600). Per m² di bucato steso sono circa 0,14 kg di acqua per un carico leggero, 0,24 per un misto,
+        0,38 per uno pesante (spessore, orli, capi piegati sul filo). I sintetici trattengono metà dell’acqua e asciugano quasi fino in fondo a velocità piena.</p>
       <h4>Punteggio</h4>
-      <p>100 × asciugatura<sup>0,8</sup> × (1 − prob. pioggia)<sup>1,3</sup>, ridotto con raffiche &gt;60 km/h e con nebbia o
+      <p>100 × asciugatura<sup>2</sup> × (1 − prob. pioggia)<sup>1,3</sup>, ridotto con raffiche &gt;60 km/h e con nebbia o
         umidità molto alta. La probabilità di pioggia combina ARPAV (40–55% secondo l’attendibilità), ensemble e modelli.
-        ≥70 ottimo, 50–69 buono, 30–49 incerto, &lt;30 asciuga in casa.</p>
+        ≥70 ottimo, 50–69 buono, 30–49 incerto, &lt;30 asciuga in casa.
+        Il giudizio dice anche cosa frena la giornata: 🌧 pioggia, 💧 aria troppo umida perché il cotone arrivi asciutto,
+        ⏳ sole e vento insufficienti per quel carico. Se un carico più leggero asciugherebbe, l’app lo suggerisce.</p>
     </details>
   </main>
 

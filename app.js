@@ -30,8 +30,22 @@ const store = {
 
 let loc = store.get(LS_LOC) || DEFAULT_LOC;
 const LS_LOAD = 'bucato.load';
-let loadType = store.get(LS_LOAD) || 'misto';
-let lastRender = null; // re-render without refetching when the load type changes
+const LS_SETUP = 'bucato.setup';
+let loadType = store.get(LS_LOAD);
+if (!Core.LOADS[loadType]) loadType = 'misto';
+let setup = sanitizeSetup(store.get(LS_SETUP));
+let lastRender = null; // re-render without refetching when the load type or setup changes
+
+// Where/how the laundry is hung and the spin speed; anything unknown falls back to the default.
+function sanitizeSetup(v) {
+  const d = Core.DEFAULT_SETUP, o = v && typeof v === 'object' ? v : {};
+  return {
+    rpm: Core.RPMS.includes(o.rpm) ? o.rpm : d.rpm,
+    site: Core.SITES[o.site] ? o.site : d.site,
+    spacing: Core.SPACINGS[o.spacing] ? o.spacing : d.spacing,
+    facing: o.facing in Core.FACINGS ? o.facing : null,
+  };
+}
 
 // ---------------- fetching ----------------
 async function getJSON(url) {
@@ -204,8 +218,9 @@ function render(raw, zone, inVeneto) {
   const det = raw.det ? Core.parseDeterministic(raw.det) : null;
   const ens = raw.ens ? Core.parseEnsemble(raw.ens) : null;
   const prev = raw.prev ? Core.parsePrevious(raw.prev) : null;
-  const res = Core.analyse({ det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType });
+  const res = Core.analyse({ det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup, lat: loc.lat });
   renderLoadPicker();
+  renderSetup();
   renderDayBar(res);
   renderHero(res);
   renderDays(res, raw.arpav);
@@ -238,17 +253,19 @@ function renderHeader(zone, inVeneto) {
 function renderHero({ best, days }) {
   const h = $('#hero'); h.replaceChildren();
   if (!best) { h.append(el('p', {}, 'Dati insufficienti per consigliare un giorno.')); return; }
-  const v = Core.verdict(best.score, best.dryFrac);
+  const v = Core.verdict(best);
   const allBad = days.every(d => d.score == null || d.score < 30);
   h.className = `hero v-${v.key}`;
   h.append(
     el('div', { class: 'hero-kicker' }, allBad ? 'Nessun giorno buono all’aperto — il meno peggio' : 'Giorno migliore per il bucato'),
     el('div', { class: 'hero-day' }, `${dayName(best.date, best.d)} `, el('span', { class: 'hero-date' }, dateShort(best.date))),
     el('div', { class: 'hero-row' },
-      scoreRing(best.score, 64, best.dryFrac),
+      scoreRing(best, 64),
       el('div', {},
         el('div', { class: 'hero-verdict' }, v.label),
-        el('div', { class: 'hero-detail' }, plan(best)))),
+        whyLine(best, v),
+        el('div', { class: 'hero-detail' }, plan(best)),
+        hintLine(best, v))),
   );
 }
 
@@ -261,8 +278,34 @@ function plan(day) {
   return parts.join(' · ');
 }
 
-function scoreRing(score, size = 48, dryFrac = 1) {
-  const r = 15.9, c = 2 * Math.PI * r, v = Core.verdict(score, dryFrac);
+// Why the day isn't better, in words: rain, humid air, or a load too heavy for the day.
+const CAUSE_ICON = { rain: '🌧', humid: '💧', slow: '⏳', both: '🌧💧' };
+const CAUSE_SHORT = { rain: 'pioggia', humid: 'umido', slow: 'lento', both: 'pioggia' };
+function whyText(day, v) {
+  const rain = `pioggia ${pct(day.P)}${day.rainFrom != null ? ` dalle ${fmtH(day.rainFrom)}` : ''}`;
+  const left = `al tramonto asciutto al ${Math.round(day.dryFrac * 100)}%`;
+  const damp = day.limit === 'humid'
+    ? `aria umida${day.rhMean != null ? ` (${Math.round(day.rhMean)}%)` : ''}: ${day.load === 'sintetici' ? 'i capi non arrivano asciutti' : 'il cotone non arriva asciutto'}, ${left}`
+    : `${day.load === 'pesante' ? 'capi pesanti, ' : ''}poco sole e vento per finire: ${left}`;
+  return { rain, humid: damp, slow: damp, both: `${rain} · ${damp}` }[v.cause] || null;
+}
+function whyLine(day, v) {
+  const t = v.cause ? whyText(day, v) : null;
+  return t ? el('div', { class: 'why' }, el('span', { 'aria-hidden': 'true' }, `${CAUSE_ICON[v.cause]} `), t) : null;
+}
+// When this load won't dry but a lighter one would (before any rain), say so.
+const LIGHTER = { pesante: ['misto', 'leggero', 'sintetici'], misto: ['leggero', 'sintetici'], leggero: ['sintetici'], sintetici: [] };
+const LOAD_PHRASE = { misto: 'un carico misto asciuga', leggero: 'i capi leggeri asciugano', sintetici: 'i capi sintetici asciugano' };
+function hintLine(day, v) {
+  if (!['humid', 'slow', 'both'].includes(v.cause) || day.dryFrac >= 0.97 || (day.P ?? 0) >= 0.5 || !day.byLoad) return null;
+  const k = (LIGHTER[day.load] || []).find(l => day.byLoad[l]?.dryAt != null && day.byLoad[l].dryAt < (day.rainFrom ?? Infinity));
+  if (!k) return null;
+  return el('div', { class: 'hint' }, `👉 Invece ${LOAD_PHRASE[k]} entro le ${fmtH(day.byLoad[k].dryAt)}`);
+}
+
+function scoreRing(day, size = 48) {
+  const score = day.score;
+  const r = 15.9, c = 2 * Math.PI * r, v = Core.verdict(day);
   const svg = `<svg viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
     <circle cx="18" cy="18" r="${r}" fill="none" stroke="var(--ring-bg)" stroke-width="3.2"/>
     <circle cx="18" cy="18" r="${r}" fill="none" stroke="var(--c-${v.key})" stroke-width="3.2" stroke-linecap="round"
@@ -276,14 +319,16 @@ function scoreRing(score, size = 48, dryFrac = 1) {
 function renderDays({ days, best }) {
   const box = $('#days'); box.replaceChildren();
   for (const day of days) {
-    const v = Core.verdict(day.score, day.dryFrac);
+    const v = Core.verdict(day);
     const card = el('article', { id: `day-${day.date}`, class: `day v-${v.key}${best && day.date === best.date ? ' best' : ''}` });
 
     card.append(el('header', { class: 'day-head' },
       el('div', {},
         el('h3', {}, dayName(day.date, day.d), ' ', el('span', { class: 'muted' }, dateShort(day.date))),
-        el('div', { class: `verdict t-${v.key}` }, day.lateToday ? 'Troppo tardi per oggi' : v.label)),
-      day.lateToday ? null : scoreRing(day.score, 48, day.dryFrac)));
+        el('div', { class: `verdict t-${v.key}` }, day.lateToday ? 'Troppo tardi per oggi' : v.label),
+        day.lateToday ? null : whyLine(day, v),
+        day.lateToday ? null : hintLine(day, v)),
+      day.lateToday ? null : scoreRing(day, 48)));
 
     if (!day.lateToday) {
       // ARPAV row
@@ -309,7 +354,7 @@ function renderDays({ days, best }) {
         metric('Modelli con pioggia', day.Pdet != null ? pct(day.Pdet) : '–', `${day.perModel.length} modelli`),
         metric('Asciugatura', day.dryAt ? `entro le ${fmtH(day.dryAt)}` : `${Math.round(day.dryFrac * 100)}%`, `finestra ${fmtH(day.start)}–${fmtH(day.end)}`),
         metric('Umidità', day.rhMean != null ? `${Math.round(day.rhMean)}%` : '–', 'media nella finestra'),
-        metric('Raffiche', day.gust != null ? `${Math.round(day.gust)} km/h` : '–', 'max nella finestra'),
+        windMetric(day),
       ));
 
       card.append(ensembleBox(day));
@@ -321,7 +366,7 @@ function renderDays({ days, best }) {
         el('thead', {}, el('tr', {}, el('th', {}, 'Modello'), el('th', {}, 'Ris.'), el('th', {}, 'Peso'), el('th', {}, 'Pioggia (mm)'), el('th', {}, 'Asciug.'), el('th', {}, 'Raffica'))),
         el('tbody', {}, [...day.perModel].sort((a, b) => b.w - a.w).map(m => el('tr', {},
           el('td', {}, m.name), el('td', {}, m.res), el('td', {}, m.w.toFixed(1).replace('.', ',')), el('td', {}, m.rainSum.toFixed(1)),
-          el('td', {}, `${Math.round(Math.min(1, m.cum / day.target) * 100)}%`),
+          el('td', {}, `${Math.round(m.dryFrac * 100)}%`),
           el('td', {}, `${Math.round(m.gustMax)} km/h`)))));
       card.append(el('details', {}, el('summary', {}, 'Dettaglio modello per modello'), el('div', { class: 'tbl-wrap' }, tbl)));
     }
@@ -329,12 +374,32 @@ function renderDays({ days, best }) {
   }
 }
 
+// Prevailing wind: arrow pointing downwind, sector it blows from, mean speed; gusts underneath.
+// With the balcony/garden side set, also whether it blows onto the laundry or it is sheltered.
+const SECTORS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+function windMetric(day) {
+  const gust = day.gust != null ? `raffiche fino a ${Math.round(day.gust)} km/h` : '';
+  if (day.windSpeed == null) return metric('Vento', '–', gust);
+  const spd = `${Math.round(day.windSpeed)} km/h`;
+  const variable = day.windDir == null || day.windSteady < 0.5 || day.windSpeed < 5;
+  if (variable) return metric('Vento', `${spd} variabile`, gust);
+  const from = SECTORS[Math.round(day.windDir / 45) % 8];
+  const arrow = el('span', { class: 'wind-arrow', 'aria-hidden': 'true', style: `transform:rotate(${Math.round(day.windDir + 180)}deg)` }, '↑');
+  const value = el('span', {}, arrow, ` da ${from} · ${spd}`);
+  const site = Core.SITES[setup.site];
+  const x = Core.windExposure(day.windSpeed, day.windDir, site, setup.facing);
+  const side = !setup.facing || x === 1 ? null
+    : x > 1.1 ? (site.facade ? 'soffia sul tuo balcone' : 'arriva dal lato libero')
+    : x < 0.9 ? (site.facade ? 'balcone sottovento, al riparo' : 'la casa ripara lo stendino') : null;
+  return metric('Vento', value, [side, gust].filter(Boolean).join(' · '));
+}
+
 function metric(label, value, hint) {
   return el('div', { class: 'metric' }, el('dt', {}, label), el('dd', {}, value), el('small', {}, hint));
 }
 
 function hourStrip(day) {
-  const maxRate = 0.25; // mm/h → full bar
+  const maxRate = 0.15; // mm/h → full bar
   const strip = el('div', { class: 'strip', 'aria-label': 'Velocità di asciugatura e probabilità di pioggia orarie' });
   day.hours.forEach(({ H }, k) => {
     const r = day.meanRates[k], p = day.hourlyP[k];
@@ -404,7 +469,7 @@ const reliabilityClass = a => (/ottima|buona|alta/i.test(a) ? 'ok' : /discreta|m
 function renderDayBar({ days, best }) {
   const bar = $('#daybar'); bar.replaceChildren();
   for (const day of days) {
-    const v = day.lateToday ? { key: 'na' } : Core.verdict(day.score, day.dryFrac);
+    const v = day.lateToday ? { key: 'na' } : Core.verdict(day);
     const isBest = best && day.date === best.date;
     const label = day.d === 0 ? 'Oggi' : day.d === 1 ? 'Domani' : shortWeekday(day.date);
     bar.append(el('button', {
@@ -415,7 +480,8 @@ function renderDayBar({ days, best }) {
       el('span', { class: 'db-day' }, label),
       el('span', { class: 'db-date' }, dateShort(day.date)),
       el('span', { class: 'db-score' }, day.lateToday || day.score == null ? '–' : String(day.score)),
-      el('span', { class: 'db-best' }, isBest ? '★ migliore' : ' ')));
+      el('span', { class: 'db-best' }, isBest ? '★ migliore'
+        : (v.key === 'iffy' || v.key === 'bad') && v.cause ? `${CAUSE_ICON[v.cause]} ${CAUSE_SHORT[v.cause]}` : ' ')));
   }
 }
 const shortWeekday = ymd => { const [y, m, d] = ymd.split('-').map(Number); const s = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('it-IT', { weekday: 'short', timeZone: 'UTC' }); return s.charAt(0).toUpperCase() + s.slice(1).replace('.', ''); };
@@ -487,6 +553,35 @@ function renderLoadPicker() {
       type: 'button', class: k === loadType ? 'on' : '', 'aria-pressed': String(k === loadType), title: v.desc,
       onclick: () => { loadType = k; store.set(LS_LOAD, k); if (lastRender) render(...lastRender); },
     }, v.label)));
+}
+
+// "Come stendi" panel: where and how the laundry is hung, spin speed. Stored locally.
+const FACING_NAMES = { N: 'Nord', NE: 'Nord-est', E: 'Est', SE: 'Sud-est', S: 'Sud', SO: 'Sud-ovest', O: 'Ovest', NO: 'Nord-ovest' };
+function renderSetup() {
+  const box = $('#setup'); if (!box) return;
+  const site = Core.SITES[setup.site];
+  const change = (k, v) => { setup = sanitizeSetup({ ...setup, [k]: v }); store.set(LS_SETUP, setup); if (lastRender) render(...lastRender); };
+  const select = (label, key, options, hint) => {
+    const sel = el('select', { onchange: e => change(key, key === 'rpm' ? Number(e.target.value) : e.target.value || null) },
+      options.map(([v, t]) => el('option', { value: v ?? '' }, t)));
+    sel.value = setup[key] ?? '';
+    return el('label', {}, el('span', {}, label), sel, hint ? el('small', { class: 'muted' }, hint) : null);
+  };
+  const summary = [site.label + (setup.facing ? (site.facade ? ` ${setup.facing}` : `, lato ${setup.facing} della casa`) : ''), Core.SPACINGS[setup.spacing].label.toLowerCase(), `${setup.rpm} giri`];
+  const open = box.querySelector('details')?.open ?? false;
+  const det = el('details', {},
+    el('summary', {}, el('span', { class: 'load-l' }, 'Come stendi: '), summary.join(' · ')),
+    el('div', { class: 'setup-grid' },
+      select('Dove', 'site', Object.entries(Core.SITES).map(([k, v]) => [k, v.label]), site.desc),
+      site.facade
+        ? select('Il balcone è rivolto a', 'facing', [[null, 'Non so'], ...Object.keys(Core.FACINGS).map(k => [k, FACING_NAMES[k]])],
+          'decide quando arriva il sole e quanto vento prende')
+        : select('Lo stendino è sul lato della casa', 'facing', [[null, 'Lontano da edifici'], ...Object.keys(Core.FACINGS).map(k => [k, FACING_NAMES[k]])],
+          'col sole o il vento dietro la casa, lo stendino è in ombra o al riparo'),
+      select('Stendino', 'spacing', Object.entries(Core.SPACINGS).map(([k, v]) => [k, v.label]), 'i capi interni ricevono meno sole e vento'),
+      select('Centrifuga', 'rpm', Core.RPMS.map(r => [r, `${r} giri/min`]), 'più giri, meno acqua da asciugare')));
+  det.open = open;
+  box.replaceChildren(det);
 }
 
 // ---------------- location UI ----------------
