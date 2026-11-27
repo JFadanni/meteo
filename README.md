@@ -39,18 +39,25 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 
 ## How the score works
 - **Drying window:** from about 1.5 h after sunrise to just before sunset. For today, it starts from the current hour.
-- **Drying rate:** the Penman combination equation for a saturated surface, written per m² of fabric with both faces evaporating: `λE = (Δ·Rn + 2·h_c·VPD)/(Δ+γ)`, multiplied by an efficiency η = 0.7 for crowding on the line.
-  - *Wind:* `h_c = 2.8 + 3.0·u` W m⁻² K⁻¹ (Watmuff et al. 1977), with `u = 0.6·u10` (log profile, z0 ≈ 0.1 m) and a minimum of 0.3 m/s for free convection.
-  - *Sun:* shortwave on a vertical sheet of random orientation is `DNI·cos(elev)·2/π + DIF + 0.2·GHI`, absorbed with a = 0.6. The sun elevation is derived from `(GHI−DIF)/DNI`. Low winter sun hits vertical laundry better than a horizontal surface; high summer sun hits it less.
-  - *Longwave:* `0.95σT⁴(ε_sky−1)`, with `ε_sky = c + (1−c)·1.24(e_a/T)^(1/7)` (Brutsaert 1975, with cloud fraction c).
-  - *Humidity:* enters through VPD. In addition, the last 25% of the water is in the hygroscopic (falling-rate) stage, where the rate is multiplied by `clamp((100−RH)/35, 0.1, 1)`.
-- **Water to remove:** depends on the load type, per m² of fabric after the spin cycle: light 0.3, mixed 0.5, heavy 0.8 kg/m².
+- **Drying rate:** the Penman combination equation for a saturated surface, per m² of hung laundry with both faces evaporating: `λE = (Δ·Rn + 2·h·VPD)/(Δ+γ)`.
+  - *Where and how you hang it* (the "Come stendi" panel, saved on the phone). Garden, balcony or covered balcony set the wind at the laundry (0.5 / 0.3 / 0.2 × the 10 m wind) and how much of the sky it sees. The rack (crowded, normal, well spaced) scales convection (0.45 / 0.6 / 0.8) and the share of laundry reached by sun and sky (0.2 / 0.35 / 0.6), because inner rows are shaded by outer ones.
+  - *Wind:* `h = (2.8 + 3.0·u)·conv` W m⁻² K⁻¹ (Watmuff et al. 1977), with a minimum of 0.3 m/s for free convection.
+  - *Wind direction:* when the side of the building is set, a balcony facing into the wind gets ×1.5 the site's wind and one on the lee side ×0.5. In a garden, the house shelters the rack (×0.6) when the wind blows over it. The correction fades out between 10 and 5 km/h, because forecast directions in light wind are close to random.
+  - *Sun:* the sun's position comes from latitude and solar noon. In a garden, direct light falls on sheets of random orientation (`DNI·cos(elev)·2/π`). If you say which side of the house the rack is on, the house shades it whenever the sun is behind the house and below about 45°, and hides 15% of the sky. On a balcony, the laundry hangs parallel to the façade: it gets direct sun only while the sun is in front of the façade and low enough to pass under the balcony above (when the orientation is unknown, an average is used). Diffuse light, ground reflection (0.2·GHI) and longwave loss `0.95σT⁴(ε_sky−1)` (Brutsaert 1975) are scaled by sky view. Absorptance is 0.6.
+  - *Frost:* below 0 °C, vapour pressure, its slope and latent heat are taken over ice (Buck 1981). Because model RH is over water, sublimation stops at RH = es_ice/es_water (≈ 91% at −10 °C).
+- **Two drying stages:** laundry is tracked as moisture content M (kg of water per kg of fabric).
+  - It starts at the residual moisture after the spin: 0.70 / 0.62 / 0.53 / 0.44 / 0.40 at 800–1600 rpm for cotton, and half that for synthetics.
+  - Free water evaporates at the Penman rate down to a critical content Mc (0.27–0.35 for cotton, higher for thick items).
+  - Below Mc the rate falls as `(M − Meq)/(Mc − Meq)`, where Meq is the cotton sorption equilibrium (Oswin fit) at the humidity seen by the fabric surface. The sun warms nearly dry fabric and lowers that humidity; a clear sky cools it.
+  - Laundry counts as dry at M = 0.11 for cotton and 0.04 for synthetics. On grey days above roughly 75% RH, cotton never gets there.
+  - Water to remove per m² at 1200 rpm: light 0.14, mixed 0.24, heavy 0.38, synthetics 0.07 kg.
 - **Rain chance:** the probability of ≥ 0.3 mm in the window.
   - The blend gives ARPAV a weight of 0.55, 0.45, 0.35 or 0.25 according to its *attendibilità* (ottima, buona, discreta, scarsa), plus 0.4 for the ensembles and 0.2 for the share of deterministic models showing rain.
   - Ensemble weights by lead time:
     - Today and tomorrow: D2 0.30, CH1 0.25, CH2 0.20, ECMWF 0.15, ICON-EU 0.10.
     - From day 3: ECMWF 0.50, CH2 0.25, ICON-EU 0.25.
-- **Score:** `100 × dryFraction^0.8 × (1 − P)^1.3`, multiplied by 0.8 for gusts over 60 km/h and by 0.85 for fog or low stratus.
+- **Score:** `100 × dryFraction² × (1 − P)^1.3`, multiplied by 0.8 for gusts over 60 km/h and by 0.85 for fog or low stratus.
+- **Verdict:** the score sets the severity (≥70 great, 50–69 good, 30–49 uncertain, <30 dry indoors). The wording names what holds the day back, by comparing the rain factor `(1−P)^1.3` with the drying factor `dryFraction²`. The causes are 🌧 rain, 💧 humid air (even the driest hour leaves cotton above its "dry" moisture), ⏳ slow drying (sun and wind too weak for this load), or both. When the chosen load won't dry but a lighter one would before any rain, the app suggests the lighter one.
 - **Confidence:** depends on how certain the rain signal is, the spread between models' drying estimates, the lead time, the forecast's change since 24 h earlier, and ARPAV's reliability.
 - **Best day:** the highest score. An earlier day wins if two days are within 3 points.
 
@@ -58,6 +65,7 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 | File | Purpose |
 |---|---|
 | `core.js` | All meteorology and scoring: sources and weights, drying physics, blending (pure functions, no DOM) |
+| `test/core.test.js` | Drying-physics tests: `node test/core.test.js` |
 | `app.js` | Data fetching, ARPAV XML parsing, UI |
 | `index.html`, `style.css` | Page (mobile-first, light and dark mode) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell |

@@ -206,3 +206,14 @@ table.models { width: 100%; border-collapse: collapse; font-size: 13px; margin-t
   background: color-mix(in srgb, var(--c-iffy) 12%, transparent); }
 .method h4 { font-size: 13px; margin: 12px 0 2px; }
 .method ul { font-size: 13px; color: var(--muted); padding-left: 18px; }
+.setup { margin: -2px 0 12px; font-size: 13px; }
+.setup summary { cursor: pointer; color: var(--fg); }
+.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 8px;
+  padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.setup-grid label { display: grid; gap: 3px; }
+.setup-grid span { font-weight: 600; }
+.setup-grid select { padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+.why { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.hint { font-size: 13px; color: var(--fg); margin-top: 4px; padding: 4px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--c-great) 12%, transparent); display: inline-block; }
+.wind-arrow { display: inline-block; font-weight: 700; color: var(--accent); }
