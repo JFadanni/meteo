@@ -342,9 +342,16 @@ const Core = (() => {
     return { time: h.time, idx, members };
   }
 
+  // Previous runs: precipitation_previous_day1 drives the run-to-run consistency; the other variables
+  // (day1 = issued ~24 h earlier, day2 = ~48 h earlier) feed the evening check's trend.
+  const PREV_VARS = ['precipitation', 'temperature_2m', 'relative_humidity_2m', 'shortwave_radiation', 'wind_speed_10m', 'cloud_cover'];
   function parsePrevious(json) {
     const h = json.hourly, idx = indexByTime(h.time);
-    const models = PREV_MODELS.map(id => ({ id, rain: h[`precipitation_previous_day1_${id}`] || null })).filter(m => m.rain);
+    const models = PREV_MODELS.map(id => {
+      const s = {};
+      for (const n of [1, 2]) for (const v of PREV_VARS) s[`${v}_${n}`] = h[`${v}_previous_day${n}_${id}`] || null;
+      return { id, rain: s.precipitation_1, s };
+    }).filter(m => m.rain);
     return { idx, models };
   }
 
@@ -403,7 +410,7 @@ const Core = (() => {
       const perModel = [];
       if (det && hours.length) {
         for (const m of det.models) {
-          const rates = [], rhs = [], rain = [], gust = [], rh = [], temp = [];
+          const rates = [], rhs = [], rain = [], gust = [], rh = [], temp = [], wsp = [], ghiA = [], ccA = [];
           let wu = 0, wv = 0, ws = 0, wn = 0;                         // wind vector sum (direction it comes FROM)
           hours.forEach(({ key }, k) => {
             const i = det.idx.get(key);
@@ -417,7 +424,7 @@ const Core = (() => {
             const spd = g('wind_speed_10m'), dir = g('wind_direction_10m');
             if (spd != null) { ws += spd; wn++; if (dir != null) { wu += spd * Math.sin(dir * RAD); wv += spd * Math.cos(dir * RAD); } }
             rain.push(g('precipitation')); gust.push(g('wind_gusts_10m')); rh.push(g('relative_humidity_2m'));
-            temp.push(g('temperature_2m'));
+            temp.push(g('temperature_2m')); wsp.push(spd); ghiA.push(g('shortwave_radiation')); ccA.push(g('cloud_cover'));
           });
           const valid = rates.filter(r => r != null).length;
           const validRain = rain.filter(r => r != null).length;
@@ -428,6 +435,7 @@ const Core = (() => {
           const { dryFrac } = dryingCurve(hours.map(({ H }, k) => ({ H, E: rates[k], rhs: rhs[k] })), opts);
           perModel.push({
             id: m.id, name: m.name, res: m.res, w: m.w[Math.min(d, m.w.length - 1)], rates, rhs, rain, rh, rainSum, cum, dryFrac,
+            temp, wind: wsp, ghi: ghiA, cc: ccA,
             gustMax: Math.max(...gust.filter(x => x != null), 0),
             windMean: wn ? ws / wn : null, windU: wn ? wu / wn : 0, windV: wn ? wv / wn : 0,
             rhMean: avg(rh), tMax: Math.max(...ts), tMin: Math.min(...ts),
@@ -616,10 +624,374 @@ const Core = (() => {
   function avg(a) { const v = a.filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
   function std(a) { const m = avg(a); return Math.sqrt(avg(a.map(x => (x - m) ** 2))); }
 
-  return { TZ, MODELS, PREV_MODELS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ZONES, DAYS,
-    LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP,
-    nearestZone, todayYMD, addDays, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
-    parseDeterministic, parseEnsemble, parsePrevious, analyse, verdict, verdictCause };
+  // ===========================================================================
+  // FORECAST AS ISSUED AT 20:00 THE EVENING BEFORE (Open-Meteo single-runs API)
+  // For each model, the latest run that was already available at that time. `every` = hours between runs,
+  // `lag` = hours from initialisation to availability on Open-Meteo (measured Nov 2026, rounded up).
+  const RUN_SCHEDULE = {
+    meteoswiss_icon_ch1: { every: 3, lag: 2.5 }, italia_meteo_arpae_icon_2i: { every: 12, lag: 3 },
+    icon_d2: { every: 3, lag: 2 }, meteoswiss_icon_ch2: { every: 6, lag: 3.5 },
+    meteofrance_arome_france: { every: 3, lag: 4.5 }, ecmwf_ifs: { every: 6, lag: 7 },
+    ecmwf_aifs025_single: { every: 6, lag: 7 }, icon_eu: { every: 3, lag: 3 },
+    meteofrance_arpege_europe: { every: 6, lag: 5 }, ukmo_seamless: { every: 6, lag: 7 },   // GFS: no single runs
+  };
+  const EVENING_HOUR = 20;
+  // UTC instant of HH:00 local time on ymd (Europe/Rome, DST-aware).
+  const partsFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
+  function localToUTC(ymd, hh) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const want = Date.UTC(y, m - 1, d, hh);
+    let t = want;                                       // first guess: local = UTC
+    for (let i = 0; i < 2; i++) {
+      const p = Object.fromEntries(partsFmt.formatToParts(new Date(t)).map(x => [x.type, x.value]));
+      const local = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour);
+      t = want - (local - t);                           // offset = local − UTC
+    }
+    return new Date(t);
+  }
+  // Initialisation time (UTC, Date) of the run of `model` available at `deadline`; `back` steps further back.
+  function runAvailableAt(model, deadline, back = 0) {
+    const s = RUN_SCHEDULE[model]; if (!s) return null;
+    const t = deadline.getTime() - s.lag * 3600e3;
+    const step = s.every * 3600e3;
+    return new Date(Math.floor(t / step) * step - back * step);
+  }
+  const isoRun = d => d.toISOString().slice(0, 16);
+  // Merge single-model responses ({id, json}) into the multi-model shape parseDeterministic expects.
+  function mergeRuns(list) {
+    const times = new Set();
+    for (const { json } of list) for (const t of json.hourly.time) times.add(t);
+    const time = [...times].sort(), idx = indexByTime(time), hourly = { time };
+    for (const { id, json } of list) {
+      for (const v of HOURLY_VARS) {
+        const src = json.hourly[v]; if (!src) continue;
+        const arr = new Array(time.length).fill(null);
+        json.hourly.time.forEach((t, i) => { arr[idx.get(t)] = src[i]; });
+        hourly[`${v}_${id}`] = arr;
+      }
+    }
+    return { hourly };
+  }
+
+  // ===========================================================================
+  // OBSERVATIONS (ARPAV stations, via the `dati` branch published by tools/archivia.py)
+  // Effective distance: horizontal km plus 1 km per 10 m of height difference (temperature and humidity
+  // change with height, and valley/hill stations sit in different air on calm nights).
+  function stationDistance(s, lat, lon, elev) {
+    const k = Math.cos(lat * RAD);
+    const dKm = Math.hypot((s.lat - lat) * 111.2, (s.lon - lon) * 111.2 * k);
+    const dz = elev != null && s.z != null ? Math.abs(s.z - elev) : 0;
+    return { dKm, eff: Math.hypot(dKm, dz / 10) };
+  }
+  // Primary station: nearest with temperature and humidity. Sun and wind may come from another station
+  // within 30 km at a similar height when the primary has no such sensors (e.g. Padova city has none).
+  function pickStations(list, lat, lon, elev, nowMs = Date.now()) {
+    const fresh = s => !s.ultimo || nowMs - Date.parse(s.ultimo) < 36 * 3600e3;   // keys are local; ±2 h is fine here
+    const cands = list.filter(fresh).map(s => ({ ...s, ...stationDistance(s, lat, lon, elev) })).sort((a, b) => a.eff - b.eff);
+    const has = (s, ...v) => v.every(x => s.sens.includes(x));
+    const main = cands.find(s => has(s, 'T', 'RH'));
+    if (!main || main.eff > 40) return null;
+    const near = s => s.eff <= 30;
+    const sun = has(main, 'SW') ? main : cands.find(s => near(s) && has(s, 'SW'));
+    const wind = has(main, 'W') ? main : cands.find(s => near(s) && has(s, 'W'));
+    return { main, sun: sun || null, wind: wind || null };
+  }
+  // Wind measured at hW metres → 10 m (log profile, z0 = 0.1 m), m/s → km/h.
+  const windTo10m = (w, hW) => (w == null ? null : w * 3.6 * (hW && hW !== 10 ? Math.log(100) / Math.log(hW / 0.1) : 1));
+  // {key: {T, RH, P, SW, W (km/h at 10 m), WD}} from the station files (sun/wind possibly from other stations).
+  function obsByHour({ main, sun, wind }) {
+    const out = new Map();
+    const put = (st, vars, f = v => v) => {
+      if (!st) return;
+      st.time.forEach((k, i) => {
+        for (const v of vars) {
+          const x = st[v]?.[i]; if (x == null) continue;
+          if (!out.has(k)) out.set(k, {});
+          out.get(k)[v] = v === 'W' ? windTo10m(x, st.hW) : f(x);
+        }
+      });
+    };
+    put(main, ['T', 'RH', 'P']);
+    put(sun, ['SW']);
+    put(wind, ['W', 'WD']);
+    return out;
+  }
+
+  // Weighted multimodel mean of one variable at one time key (weights for lead day d).
+  function detMean(det, key, v, d = 0) {
+    if (!det) return null;
+    const i = det.idx.get(key); if (i == null) return null;
+    let s = 0, w = 0;
+    for (const m of det.models) {
+      const x = m.s[v]?.[i];
+      if (x != null) { const ww = m.w[Math.min(d, m.w.length - 1)]; s += ww * x; w += ww; }
+    }
+    return w ? s / w : null;
+  }
+  const OBS_VARS = { T: 'temperature_2m', RH: 'relative_humidity_2m', P: 'precipitation', SW: 'shortwave_radiation', W: 'wind_speed_10m' };
+
+  // Today, hour by hour: observed vs current forecast vs the forecast issued at 20:00 the evening before.
+  // Also the drying of the chosen load computed from each, over the part of today's window already observed.
+  function compareToday({ obs, det, evening, sun, lat = 45.5, load = 'misto', setup = {}, now = new Date() }) {
+    const date = todayYMD(now);
+    const keys = []; for (let H = 1; H <= 24; H++) keys.push(`${date}T${String(H).padStart(2, '0')}:00`);
+    keys[23] = `${addDays(date, 1)}T00:00`;
+    const rows = keys.map((key, k) => {
+      const o = obs?.get(key) || {};
+      const row = { key, H: k + 1, obs: o, now: {}, eve: {}, cc: detMean(det, key, 'cloud_cover', 0) };
+      for (const [v, ov] of Object.entries(OBS_VARS)) { row.now[v] = detMean(det, key, ov, 0); row.eve[v] = detMean(evening, key, ov, 1); }
+      return row;
+    });
+    const lastObs = [...rows].reverse().find(r => r.obs.T != null || r.obs.RH != null);
+
+    // error statistics over the observed hours (bias = forecast − observed)
+    const stats = {};
+    for (const v of ['T', 'RH', 'SW', 'W']) {
+      for (const src of ['now', 'eve']) {
+        const pairs = rows.filter(r => r.obs[v] != null && r[src][v] != null && (v !== 'SW' || r.obs.SW > 5 || r[src].SW > 5));
+        if (pairs.length < 2) continue;
+        const e = pairs.map(r => r[src][v] - r.obs[v]);
+        (stats[v] ||= {})[src] = { n: pairs.length, bias: avg(e), mae: avg(e.map(Math.abs)),
+          obsSum: pairs.reduce((a, r) => a + r.obs[v], 0), fcSum: pairs.reduce((a, r) => a + r[src][v], 0) };
+      }
+    }
+    // rain: totals over the hours with observations
+    const rainHours = rows.filter(r => r.obs.P != null);
+    const rain = rainHours.length ? {
+      n: rainHours.length, obs: rainHours.reduce((a, r) => a + r.obs.P, 0),
+      now: rainHours.reduce((a, r) => a + (r.now.P ?? 0), 0), eve: rainHours.reduce((a, r) => a + (r.eve.P ?? 0), 0),
+    } : null;
+
+    // drying over today's window, up to the last hour observed, with the same physics as the forecast.
+    // Stations measure only global radiation, so all three use GHI alone (no direct/diffuse split) — fair comparison.
+    const sIdx = sun ? sun.daily.time.indexOf(date) : -1;
+    const sunrise = sIdx >= 0 ? hourOf(sun.daily.sunrise[sIdx]) : 7.5, sunset = sIdx >= 0 ? hourOf(sun.daily.sunset[sIdx]) : 17;
+    const start = Math.round(sunrise + 1.5), end = Math.floor(sunset - 0.25), solarNoon = (sunrise + sunset) / 2;
+    const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
+    const drying = {};
+    const sunObs = rows.some(r => r.obs.SW != null), windObs = rows.some(r => r.obs.W != null);
+    for (const src of ['obs', 'now', 'eve']) {
+      const steps = [];
+      const stop = src === 'obs' ? end : Math.min(end, drying.obs?.until ?? end);   // forecasts: up to the same hour
+      for (let H = start; H < stop; H++) {
+        const r = rows[H]; if (!r) break;           // rows[H] is the hour ending at H+1
+        const x = r[src];
+        // a station without a pyranometer/anemometer borrows the current forecast for that variable
+        const ghi = src === 'obs' && !sunObs ? r.now.SW : x.SW;
+        const wind = src === 'obs' && !windObs ? r.now.W : x.W;
+        if (x.T == null || x.RH == null || ghi == null) break;
+        const { el, az } = solarPos(date, H + 0.5, lat, solarNoon);
+        const f = fabricFluxes({ T: x.T, RH: x.RH, wind, windDir: src === 'obs' ? x.WD : null, ghi, cc: r.cc, el, az }, opts);
+        steps.push({ H, E: f?.E ?? null, rhs: f?.rhs ?? null, wet: (x.P ?? 0) >= RAIN_HOUR_MM });
+      }
+      if (!steps.length) continue;
+      const c = dryingCurve(steps, opts);
+      drying[src] = { until: steps[steps.length - 1].H + 1, hours: steps.length, dryAt: c.dryAt, dryFrac: c.dryFrac,
+        rainHours: steps.filter(s => s.wet).length };
+    }
+    return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, window: { start, end }, sunObs, windObs };
+  }
+
+  // ===========================================================================
+  // EVENING CHECK — the evening before the best day, how likely is the verdict to hold until morning?
+  //
+  // The things that most often turn an evening "sunny tomorrow" into a morning surprise in the Veneto plain:
+  //  1. ensemble members disagree with the deterministic verdict (front timing, weak disturbances);
+  //  2. the forecast has been drifting run after run (it usually keeps drifting the same way);
+  //  3. fog / low stratus in the morning, on which km-scale models often disagree (Nov–Feb);
+  //  4. rain at the edges of the window (timing uncertainty of a few hours);
+  //  5. the models were clearly wrong today at the local station;
+  //  6. ARPAV's own reliability for that day; a score sitting on a category threshold.
+  // Each lowers a reliability index R ∈ [0,1] (alta ≥ 0.7, media ≥ 0.45, bassa below).
+
+  // Ensemble members with all the variables needed for the drying physics.
+  const ENS_FULL_VARS = ['temperature_2m', 'relative_humidity_2m', 'precipitation', 'wind_speed_10m', 'wind_direction_10m',
+    'shortwave_radiation', 'direct_normal_irradiance', 'diffuse_radiation', 'cloud_cover'];
+  function parseEnsembleFull(json) {
+    const h = json.hourly, idx = indexByTime(h.time);
+    const ids = [...ENS_MODELS].sort((a, b) => b.length - a.length);
+    const members = new Map();
+    for (const k of Object.keys(h)) {
+      const v = ENS_FULL_VARS.find(x => k === x || k.startsWith(`${x}_`)); if (!v) continue;
+      const rest = k.slice(v.length);
+      if (!rest) continue;
+      const src = ids.find(id => rest.includes(id)); if (!src) continue;
+      const mm = /_member(\d+)/.exec(rest), mid = `${src}#${mm ? Number(mm[1]) : 0}`;
+      if (!members.has(mid)) members.set(mid, { src, s: {} });
+      members.get(mid).s[v] = h[k];
+    }
+    return { idx, members: [...members.values()] };
+  }
+
+  const category = s => (s == null ? null : s >= 70 ? 3 : s >= 50 ? 2 : s >= 30 ? 1 : 0);
+  const CAT_NAME = ['sotto 30', 'tra 30 e 49', 'tra 50 e 69', 'da 70 in su'];   // the score bands of the verdicts
+  function quantile(sorted, q) {          // sorted: [{v, w}] by v, weights summing to 1
+    let c = 0;
+    for (const x of sorted) { c += x.w; if (c >= q) return x.v; }
+    return sorted.length ? sorted[sorted.length - 1].v : null;
+  }
+
+  function eveningCheck({ day, ensFull, prev, compare, setup = {}, lat = 45.5 }) {
+    const opts = { ...DEFAULT_SETUP, ...setup, load: day.load };
+    const solarNoon = (day.sunrise + day.sunset) / 2;
+    const sunPos = day.hours.map(({ H }) => solarPos(day.date, H + 0.5, lat, solarNoon));
+    const reasons = [];
+    let R = 1;
+    const cat = category(day.score);
+
+    // --- 1. ensemble: drying + rain per member → distribution of the score ---
+    let ens = null;
+    if (ensFull && day.hours.length) {
+      const pts = [];
+      const by = {};
+      for (const mem of ensFull.members) {
+        const sys = ENSEMBLES.find(e => e.id === mem.src); if (!sys) continue;
+        const g = (v, i) => (i == null || !mem.s[v] ? null : mem.s[v][i]);
+        const steps = [], rainV = [];
+        let ok = true;
+        day.hours.forEach(({ H, key }, k) => {
+          const i = ensFull.idx.get(key);
+          const p = g('precipitation', i); if (p == null) { ok = false; return; }
+          rainV.push(p);
+          const f = fabricFluxes({ T: g('temperature_2m', i), RH: g('relative_humidity_2m', i), wind: g('wind_speed_10m', i),
+            windDir: g('wind_direction_10m', i), ghi: g('shortwave_radiation', i), dni: g('direct_normal_irradiance', i),
+            dif: g('diffuse_radiation', i), cc: g('cloud_cover', i), el: sunPos[k].el, az: sunPos[k].az }, opts);
+          if (!f) { ok = false; return; }                 // e.g. ICON-EU-EPS has no humidity: not usable for drying
+          steps.push({ H, E: f.E, rhs: f.rhs });
+        });
+        if (!ok) continue;
+        const wet = rainV.reduce((a, b) => a + b, 0) >= RAIN_DAY_MM;
+        const { dryFrac } = dryingCurve(steps, opts);
+        let s = wet ? 0 : 100 * dryFrac * dryFrac;
+        if (day.gust > 60) s *= 0.8;
+        if (day.fogArpav) s *= 0.85;
+        (by[sys.id] ||= { sys, list: [] }).list.push(Math.round(s));
+      }
+      let wsum = 0;
+      for (const { sys, list } of Object.values(by)) {
+        if (list.length < 5) continue;
+        const w = sys.w[Math.min(day.d, sys.w.length - 1)];
+        wsum += w;
+        for (const v of list) pts.push({ v, w: w / list.length, sys: sys.id });
+      }
+      if (wsum > 0 && pts.length) {
+        pts.forEach(p => { p.w /= wsum; });
+        pts.sort((a, b) => a.v - b.v);
+        const pSame = pts.reduce((a, p) => a + (category(p.v) === cat ? p.w : 0), 0);
+        const pGood = pts.reduce((a, p) => a + (p.v >= 50 ? p.w : 0), 0);
+        const pBad = pts.reduce((a, p) => a + (p.v < 30 ? p.w : 0), 0);
+        ens = { n: pts.length, pSame, pGood, pBad, q10: quantile(pts, 0.1), q50: quantile(pts, 0.5), q90: quantile(pts, 0.9),
+          systems: Object.values(by).filter(b => b.list.length >= 5).map(b => ({ id: b.sys.id, name: b.sys.name, n: b.list.length })) };
+        R -= 1.2 * (1 - pSame);                  // alta needs ≳ 75 scenarios in 100 agreeing; a coin flip is bassa
+        if (pSame < 0.6) reasons.push({ k: 'ens', sev: pSame < 0.4 ? 2 : 1,
+          t: `gli scenari dell’ensemble non sono d’accordo: il punteggio resta ${CAT_NAME[cat]} solo in ${Math.round(pSame * 100)} casi su 100` });
+      }
+    }
+
+    // --- 2. drift over the last runs (deterministic, same GHI-only physics for every run age) ---
+    let trend = null;
+    if (prev && day.hours.length) {
+      const ages = { 0: [], 1: [], 2: [] };
+      for (const pm of prev.models) {
+        const nowM = day.perModel.find(m => m.id === pm.id); if (!nowM) continue;
+        for (const n of [1, 2]) {
+          const steps = [], rain = [];
+          let ok = true;
+          day.hours.forEach(({ H, key }, k) => {
+            const i = prev.idx.get(key);
+            const g = v => (i == null ? null : pm.s[`${v}_${n}`]?.[i] ?? null);
+            const f = fabricFluxes({ T: g('temperature_2m'), RH: g('relative_humidity_2m'), wind: g('wind_speed_10m'),
+              ghi: g('shortwave_radiation'), cc: g('cloud_cover'), el: sunPos[k].el, az: sunPos[k].az }, opts);
+            if (!f || g('precipitation') == null) { ok = false; return; }
+            steps.push({ H, E: f.E, rhs: f.rhs }); rain.push(g('precipitation'));
+          });
+          if (!ok) continue;
+          const df = dryingCurve(steps, opts).dryFrac, wet = rain.reduce((a, b) => a + b, 0) >= RAIN_DAY_MM;
+          ages[n].push({ w: nowM.w, s: wet ? 0 : 100 * df * df });
+        }
+        // the current run of the same model, through the same GHI-only path
+        const steps = day.hours.map(({ H }, k) => {
+          const f = fabricFluxes({ T: nowM.temp?.[k], RH: nowM.rh[k], wind: nowM.wind?.[k], ghi: nowM.ghi?.[k], cc: nowM.cc?.[k],
+            el: sunPos[k].el, az: sunPos[k].az }, opts);
+          return f ? { H, E: f.E, rhs: f.rhs } : { H, E: null };
+        });
+        const df = dryingCurve(steps, opts).dryFrac;
+        ages[0].push({ w: nowM.w, s: nowM.rainSum >= RAIN_DAY_MM ? 0 : 100 * df * df });
+      }
+      const mean = a => (a.length ? a.reduce((x, y) => x + y.w * y.s, 0) / a.reduce((x, y) => x + y.w, 0) : null);
+      const s0 = mean(ages[0]), s1 = mean(ages[1]), s2 = mean(ages[2]);
+      if (s0 != null && s1 != null) {
+        trend = { s0, s1, s2, d1: s0 - s1, d2: s2 != null ? s1 - s2 : null };
+        const mag = Math.abs(trend.d1), same = trend.d2 != null && Math.sign(trend.d1) === Math.sign(trend.d2) && Math.abs(trend.d2) >= 8;
+        R -= 0.25 * Math.min(1, mag / 30) + (same ? 0.1 : 0);
+        if (mag >= 15) reasons.push({ k: 'trend', sev: mag >= 30 ? 2 : 1,
+          t: `la previsione è ${trend.d1 < 0 ? 'peggiorata' : 'migliorata'} di ${Math.round(mag)} punti rispetto a ieri${same ? ', e nella stessa direzione del giorno prima: la tendenza può continuare' : ''}` });
+      }
+    }
+
+    // --- 3. morning fog / low stratus: do the models agree? ---
+    const morning = day.perModel.map(m => ({ w: m.w, rh: avg(m.rh.slice(0, 2)), wind: m.windMean }));   // first 2 h: when you hang it
+    let fog = null;
+    if (morning.length) {
+      const W = morning.reduce((a, m) => a + m.w, 0);
+      const share = morning.reduce((a, m) => a + (m.rh >= 95 ? m.w : 0), 0) / W;
+      fog = { share };
+      if (share >= 0.2 && share <= 0.8) {
+        R -= 0.15;
+        reasons.push({ k: 'fog', sev: 1, t: `nebbia o nubi basse al mattino: ${Math.round(share * 100)}% dei modelli le prevede, gli altri no — è la causa più comune di sorprese in pianura` });
+      } else if (share > 0.8 || day.fogArpav) {
+        reasons.push({ k: 'fog', sev: 0, t: 'probabile nebbia al mattino: stendi solo quando si è diradata' });
+      }
+    }
+
+    // --- 4. rain timing at the edges of the window ---
+    const hp = day.hourlyP.filter(p => p != null);
+    if (hp.length && (day.P ?? 0) < 0.6) {
+      const mid = hp.filter(p => p >= 0.2 && p <= 0.6).length;
+      if (mid >= 1) {
+        R -= 0.1;
+        const k = day.hourlyP.findIndex(p => p != null && p >= 0.2);
+        reasons.push({ k: 'timing', sev: 1, t: `possibile pioggia ${k >= 0 ? `dalle ${day.hours[k].H}` : 'in alcune ore'}: l’orario esatto è incerto di qualche ora` });
+      }
+    }
+
+    // --- 5. how wrong were the models today, at the nearest station? ---
+    if (compare?.stats) {
+      const t = compare.stats.T?.now, h = compare.stats.RH?.now, r = compare.rain;
+      const bad = [];
+      if (t && t.n >= 4 && Math.abs(t.bias) >= 2.5) bad.push(`temperatura ${t.bias > 0 ? 'più alta' : 'più bassa'} di ${Math.abs(t.bias).toFixed(1).replace('.', ',')}°`);
+      if (h && h.n >= 4 && Math.abs(h.bias) >= 10) bad.push(`umidità ${h.bias > 0 ? 'più alta' : 'più bassa'} di ${Math.round(Math.abs(h.bias))} punti`);
+      if (r && r.obs >= 1 && r.now < 0.3) bad.push(`${r.obs.toFixed(1).replace('.', ',')} mm di pioggia non prevista`);
+      if (bad.length) {
+        R -= 0.1;
+        reasons.push({ k: 'today', sev: 1, t: `oggi alla stazione i modelli hanno sbagliato (${bad.join(', ')}): la situazione è più difficile del solito da prevedere` });
+      }
+    }
+
+    // --- 6. ARPAV reliability, model spread, closeness to a threshold ---
+    if (day.arpavAtt && ARPAV_W[day.arpavAtt] <= 0.35) {
+      R -= 0.1; reasons.push({ k: 'arpav', sev: 1, t: `ARPAV stessa indica un’attendibilità ${day.arpavAtt} per domani` });
+    }
+    if (day.spread != null && day.spread > 0.5) {
+      R -= 0.05; reasons.push({ k: 'spread', sev: 0, t: 'i modelli differiscono molto sulla velocità di asciugatura' });
+    }
+    const near = [30, 50, 70].map(th => Math.abs(day.score - th)).reduce((a, b) => Math.min(a, b), 99);
+    if (day.score != null && near <= 4) {
+      R -= 0.1; reasons.push({ k: 'edge', sev: 0, t: `il punteggio (${day.score}) è al confine tra due giudizi` });
+    }
+
+    R = clamp(R, 0, 1);
+    const rel = R >= 0.7 ? 'alta' : R >= 0.45 ? 'media' : 'bassa';
+    reasons.sort((a, b) => b.sev - a.sev);
+    return { date: day.date, score: day.score, cat, catName: CAT_NAME[cat], R, rel, ens, trend, fog, reasons };
+  }
+
+  return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
+    LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, OBS_VARS,
+    nearestZone, todayYMD, addDays, nowHourFloat, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
+    parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
+    localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, pickStations, windTo10m, obsByHour, detMean,
+    compareToday, eveningCheck, category };
 })();
 
 if (typeof module !== 'undefined') module.exports = Core;

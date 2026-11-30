@@ -1,0 +1,65 @@
+# Raccoglie le osservazioni delle stazioni ARPAV e archivia le previsioni per il confronto e la taratura.
+# Pubblica il risultato nel ramo `dati` (un solo commit, sovrascritto ogni volta: l'archivio è nei file, non nella storia).
+# L'app lo legge da https://raw.githubusercontent.com/<owner>/<repo>/dati/…
+#
+# Il cron di GitHub è in UTC e non conosce l'ora legale: ogni fascia italiana (9, 12, 16, 20) ha due orari UTC,
+# e tools/archivia.py esegue ciascuna fascia una sola volta al giorno (stato.json). I cron partono solo dal ramo
+# principale del repository.
+name: Dati ARPAV e archivio previsioni
+
+on:
+  schedule:
+    - cron: '10 7,8,10,11,14,15,18,19 * * *'
+  workflow_dispatch:
+    inputs:
+      fascia:
+        description: 'Fascia da eseguire subito (9, 12, 16 o 20); vuoto = quella dell’ora attuale'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dati
+  cancel-in-progress: false
+
+jobs:
+  archivia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recupera il ramo dati
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git clone -q --depth 1 --branch dati "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati; then
+            rm -rf dati/.git
+          else
+            mkdir -p dati
+          fi
+
+      - name: Scarica osservazioni e previsioni
+        env:
+          FASCIA: ${{ github.event.inputs.fascia }}
+          # facoltativa: le località in una variabile del repository (Settings → Secrets and variables → Actions →
+          # Variables), così le coordinate non stanno in un file pubblico; se vuota si usa tools/localita.json
+          BUCATO_LOCALITA: ${{ vars.BUCATO_LOCALITA }}
+        run: |
+          python3 --version
+          ARGS="--out dati --segnala .eseguito"
+          if [ -n "$FASCIA" ]; then ARGS="$ARGS --fascia $FASCIA --forza"; fi
+          python3 tools/archivia.py $ARGS
+
+      - name: Pubblica nel ramo dati
+        if: hashFiles('.eseguito') != ''
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dati
+          git init -q -b dati
+          git add -A
+          git -c user.name='bucato-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Dati ARPAV e previsioni $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati

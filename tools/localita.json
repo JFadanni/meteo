@@ -1,0 +1,6 @@
+{
+  "nota": "Località di interesse da archiviare ogni giorno (massimo 5): osservazioni delle stazioni ARPAV più vicine e previsioni nel punto, per la taratura. Si possono preparare dall'app (pagina Previsto e osservato → Località archiviate → Copia configurazione). Il repository è pubblico: per non pubblicare le coordinate, mettere lo stesso JSON nella variabile del repository BUCATO_LOCALITA e lasciare qui la lista vuota.",
+  "localita": [
+    { "nome": "Padova", "lat": 45.41, "lon": 11.88 }
+  ]
+}
