@@ -360,7 +360,7 @@ def archivia_previsione(out, momento, day, stazioni, punti, now):
     for f in ('bollettino_widget', 'bollettino_bot', 'bollettino_utenti'):
         try:
             data = get(ARPAV_BOLL + f + '.xml')
-            if f == 'bollettino_utenti':
+            if f == 'bollettino_utenti' or momento != 'sera':      # l'app legge solo widget e bot della sera
                 os.makedirs(base, exist_ok=True)
                 with open(os.path.join(base, f + '.xml.gz'), 'wb') as fh, gzip.GzipFile(fileobj=fh, mode='wb', mtime=0) as g:
                     g.write(data)
