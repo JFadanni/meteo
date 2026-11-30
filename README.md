@@ -61,11 +61,59 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 - **Confidence:** depends on how certain the rain signal is, the spread between models' drying estimates, the lead time, the forecast's change since 24 h earlier, and ARPAV's reliability.
 - **Best day:** the highest score. An earlier day wins if two days are within 3 points.
 
+## Forecast vs observed, evening check, archive
+
+### Comparison page (`confronto.html`)
+For today, hour by hour, the page shows three things side by side:
+- **Observed:** the nearest ARPAV station that measures temperature and humidity. The distance counts 10 m of height difference as 1 km. If that station doesn't measure sun or wind, those come from another station within 30 km. Wind is reduced to 10 m with a log profile (z0 = 0.1 m).
+- **Current forecast:** the weighted multimodel mean, with the same weights as the main page.
+- **Forecast issued at 20:00 the evening before:** for each model, the latest run that was already available at 20:00. The runs come from the Open-Meteo single-runs API, with the availability lags in `Core.RUN_SCHEDULE`. The page also shows the ARPAV bulletin as archived at that time.
+
+The page also shows:
+- forecast error over the hours observed so far;
+- the drying of the chosen load computed from observed weather. All three columns use global radiation only, because that is what stations measure, so the comparison is fair;
+- how the forecast for today changed;
+- the history of evening checks next to what actually happened, exportable as JSON.
+
+### Evening check (main page)
+From 17:00, when tomorrow is the best day, the app checks how likely the verdict is to hold until the morning. It also runs on demand with the button in tomorrow's card. Each signal lowers a reliability index R. The result is *alta* if R ≥ 0.7, *media* if R ≥ 0.45, *bassa* otherwise.
+1. **Ensemble:** the full drying and rain calculation is redone for each member that has humidity and radiation (up to 103 members). The check counts the weighted share of members whose score stays in the same band (<30, 30–49, 50–69, ≥70). R drops by 1.2 × (1 − that share).
+2. **Drift:** the same calculation on the deterministic runs issued 24 h and 48 h earlier (previous-runs API). A large change, or two changes in the same direction, lowers R.
+3. **Morning fog or low stratus:** if 20–80% of the models (by weight) give RH ≥ 95% in the first two hours of the window, they disagree on fog. That is the most common cause of morning surprises in the plain.
+4. **Rain timing:** an hourly rain probability of 20–60% anywhere in the window.
+5. **Today's errors at the station:** temperature bias ≥ 2.5°, humidity bias ≥ 10 points, or unforecast rain ≥ 1 mm.
+6. **Other signals:** ARPAV reliability *discreta* or worse, a large model spread, or a score within 4 points of a band edge.
+
+When reliability is low, the app says so and suggests the best alternative day. The check is saved on the phone. The next morning, today's card shows whether it held, and the comparison page sets it against the observed outcome.
+
+### Data job and archive (for calibration)
+`tools/archivia.py` uses only the Python standard library. It runs as a GitHub Action (`.github/workflows/dati.yml`) and publishes to the `dati` branch, which the app reads from `raw.githubusercontent.com`. The branch holds a single commit that is overwritten on each run: the archive lives in the files, not in the git history. The job runs in four time slots (Italian time), each at most once a day:
+
+| Slot | What it does |
+|---|---|
+| 09 | ARPAV observations, plus the morning forecast for today |
+| 12, 16 | ARPAV observations |
+| 20 | Evening forecast for tomorrow (no station download) |
+
+The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs and the ARPAV bulletin. The 20:00 slot also records which model runs were available.
+
+Each day the archive keeps:
+- hourly observations from all ~170 ARPAV weather stations;
+- at the points listed in `tools/punti.json`, the 20:00 forecast from the evening before and the 09:00 forecast.
+
+Comparing those two forecasts with the observations is what the calibration of the model weights, the drying constants and the evening check needs.
+
+Run it locally with `python3 tools/archivia.py --out dati --fascia 9 --forza`, then serve the folder (`python3 -m http.server`): the app reads `dati/` from the same origin first. GitHub runs scheduled workflows only from the default branch, so the job starts once the workflow is on `main`. It can also be started by hand from the Actions tab.
+
 ## Files
 | File | Purpose |
 |---|---|
-| `core.js` | All meteorology and scoring: sources and weights, drying physics, blending (pure functions, no DOM) |
+| `core.js` | All meteorology and scoring: sources and weights, drying physics, blending, comparison with observations, evening check (pure functions, no DOM) |
 | `test/core.test.js` | Drying-physics tests: `node test/core.test.js` |
-| `app.js` | Data fetching, ARPAV XML parsing, UI |
+| `test/verifica.test.js` | Comparison and evening-check tests: `node test/verifica.test.js` |
+| `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
+| `app.js` | Main page UI and the evening check card |
+| `confronto.html`, `confronto.js` | Forecast vs observed page |
+| `tools/archivia.py`, `tools/punti.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
 | `index.html`, `style.css` | Page (mobile-first, light and dark mode) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell |

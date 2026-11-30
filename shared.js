@@ -1,0 +1,301 @@
+// shared.js — state, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, formatting. Used by every page.
+'use strict';
+
+const ARPAV_XML = 'https://www.arpa.veneto.it/risorse/data-bollettini/meteo/bollettini/it/xml/';
+const OM = 'https://api.open-meteo.com/v1/forecast';
+const OM_ENS = 'https://ensemble-api.open-meteo.com/v1/ensemble';
+const OM_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+const LS_LOC = 'bucato.location';
+const LS_CACHE = 'bucato.cache';
+
+const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
+
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+};
+
+// replaceChildren/append turn null into the text "null": drop empty slots first.
+const kids = (...a) => a.flat().filter(x => x != null && x !== false);
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+};
+
+let loc = store.get(LS_LOC) || DEFAULT_LOC;
+const LS_LOAD = 'bucato.load';
+const LS_SETUP = 'bucato.setup';
+let loadType = store.get(LS_LOAD);
+if (!Core.LOADS[loadType]) loadType = 'misto';
+let setup = sanitizeSetup(store.get(LS_SETUP));
+let lastRender = null; // re-render without refetching when the load type or setup changes
+
+// Where/how the laundry is hung and the spin speed; anything unknown falls back to the default.
+function sanitizeSetup(v) {
+  const d = Core.DEFAULT_SETUP, o = v && typeof v === 'object' ? v : {};
+  return {
+    rpm: Core.RPMS.includes(o.rpm) ? o.rpm : d.rpm,
+    site: Core.SITES[o.site] ? o.site : d.site,
+    spacing: Core.SPACINGS[o.spacing] ? o.spacing : d.spacing,
+    facing: o.facing in Core.FACINGS ? o.facing : null,
+  };
+}
+
+// ---------------- fetching ----------------
+async function getJSON(url, cached = false) {
+  const r = await fetch(url, { cache: cached ? 'default' : 'no-store' });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.json();
+}
+async function getXML(url, cached = false) {
+  const r = await fetch(url, { cache: cached ? 'default' : 'no-store' });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('ARPAV XML parse error');
+  return doc;
+}
+
+function fetchDeterministic({ lat, lon }) {
+  const q = new URLSearchParams({
+    latitude: lat, longitude: lon, hourly: Core.HOURLY_VARS.join(','),
+    models: Core.MODELS.map(m => m.id).join(','), forecast_days: 6, timezone: Core.TZ,
+  });
+  return getJSON(`${OM}?${q}`);
+}
+function fetchEnsemble({ lat, lon }) {
+  const q = new URLSearchParams({
+    latitude: lat, longitude: lon, hourly: 'precipitation',
+    models: Core.ENS_MODELS.join(','), forecast_days: 6, timezone: Core.TZ,
+  });
+  return getJSON(`${OM_ENS}?${q}`);
+}
+// Same models, forecast issued 24 h earlier for the same hours → run-to-run stability (D0–D2).
+function fetchPrevious({ lat, lon }) {
+  const vars = [1, 2].flatMap(n => Core.PREV_VARS.map(v => `${v}_previous_day${n}`));
+  const q = new URLSearchParams({
+    latitude: lat, longitude: lon, hourly: vars.join(','),
+    models: Core.PREV_MODELS.join(','), forecast_days: 3, timezone: Core.TZ,
+  });
+  return getJSON(`https://previous-runs-api.open-meteo.com/v1/forecast?${q}`);
+}
+function fetchSun({ lat, lon }) {
+  const q = new URLSearchParams({ latitude: lat, longitude: lon, daily: 'sunrise,sunset', forecast_days: 6, timezone: Core.TZ });
+  return getJSON(`${OM}?${q}`);
+}
+
+// Strip HTML/entities from ARPAV CDATA safely (never injected as HTML).
+const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+
+// ARPAV day text is HTML like "<b>Tempo atteso: </b>…<br /><b>Precipitazioni: </b>…".
+// Split it into labelled sections (as plain text, never injected as HTML).
+function splitSections(html) {
+  const body = new DOMParser().parseFromString(html || '', 'text/html').body;
+  const sections = []; let cur = null;
+  for (const n of body.childNodes) {
+    if (n.nodeName === 'B' || n.nodeName === 'STRONG') {
+      cur = { label: n.textContent.replace(/[:\s]+$/, '').trim(), text: '' }; sections.push(cur);
+    } else if (n.nodeName !== 'BR') {
+      if (!cur) { cur = { label: '', text: '' }; sections.push(cur); }
+      cur.text += n.textContent;
+    }
+  }
+  let previsore = null, attendibilita = null;
+  const out = [];
+  for (const s of sections) {
+    s.text = s.text.replace(/\s*Previsore:\s*([^\n]+)/i, (_, p) => { previsore = p.trim(); return ''; }).replace(/\s+/g, ' ').trim();
+    if (/^attendibilit/i.test(s.label)) { attendibilita = s.text; continue; }
+    if (s.label || s.text) out.push(s);
+  }
+  return { sections: out, previsore, attendibilita };
+}
+
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function italianDateToYMD(s) {
+  const m = /(\d{1,2})\s+([a-zà]+)/i.exec(s || ''); if (!m) return null;
+  const mon = MESI.indexOf(m[2].toLowerCase()); if (mon < 0) return null;
+  const today = Core.todayYMD(); let y = Number(today.slice(0, 4));
+  if (mon === 0 && today.slice(5, 7) === '12') y++;            // bulletin crossing new year
+  return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+}
+
+// base: the live ARPAV folder, or an archived copy in the `dati` branch (bulletin as it was at 20:00).
+async function fetchArpav(zoneId, base = ARPAV_XML) {
+  const xml = base === ARPAV_XML ? getXML : f => getDati(f, 'xml');
+  const [widget, utenti, bot] = await Promise.allSettled([xml(base + 'bollettino_widget.xml'),
+    base === ARPAV_XML ? getXML(base + 'bollettino_utenti.xml') : Promise.reject(new Error('non archiviato')), xml(base + 'bollettino_bot.xml')]);
+  if (widget.status !== 'fulfilled') throw widget.reason;
+  const w = widget.value;
+  const bul = w.querySelector('bulletin');
+  const mg = w.querySelector(`meteogram[zoneid="${zoneId}"]`);
+  const days = mg ? [...mg.querySelectorAll('day')].map(d => {
+    const t = [...d.querySelectorAll('temp')].find(x => !x.getAttribute('meters')) || d.querySelector('temp');
+    const sky = d.querySelector('sky'), rain = d.querySelector('rain');
+    return {
+      date: d.getAttribute('date'), time: d.getAttribute('time'),
+      tmin: t?.getAttribute('min') || '', tmax: t?.getAttribute('max') || '',
+      tLabel: t?.getAttribute('meters') ? `${t.getAttribute('meters')} m` : '',
+      img: sky?.getAttribute('img') || '', sky: sky?.textContent.trim() || '',
+      rainPerc: parseInt(rain?.getAttribute('perc') || '0', 10) || 0, rain: rain?.textContent.trim() || '',
+    };
+  }) : [];
+
+  // forecaster's reliability ("attendibilità") for each slot of this zone
+  if (bot.status === 'fulfilled') {
+    const mz = bot.value.querySelector(`meteogramma[zoneid="${zoneId}"]`);
+    for (const sc of mz ? mz.querySelectorAll('scadenza') : []) {
+      const lab = sc.getAttribute('data') || '';
+      const date = italianDateToYMD(lab);
+      const time = /notte|mattin/i.test(lab) ? 'am' : /pomerig|sera/i.test(lab) ? 'pm' : 'all';
+      const att = sc.querySelector('ATTENDIBILITA')?.textContent.trim();
+      const e = days.find(x => x.date === date && x.time === time);
+      if (e && att) e.att = att;
+    }
+  }
+
+  let text = null;
+  if (utenti.status === 'fulfilled') {
+    // Dolomiti Meteo for mountains/prealps, Meteo Pianura for plain and coast, Meteo Veneto otherwise
+    const id = [1, 2, 3, 4, 8].includes(zoneId) ? 'DM' : zoneId === 5 ? 'MV' : 'MP';
+    const b = utenti.value.querySelector(`bollettino[bollettinoid="${id}"]`) ||
+      utenti.value.querySelector('bollettino[bollettinoid="MV"]') || utenti.value.querySelector('bollettino');
+    if (b) {
+      text = {
+        name: b.getAttribute('name'), title: b.getAttribute('title'),
+        evol: plain(b.querySelector('evoluzionegenerale')?.textContent),
+        avviso: plain(b.querySelector('avviso')?.textContent),
+        fenomeni: plain(b.querySelector('fenomeniparticolari')?.textContent),
+        days: [...b.querySelectorAll('giorno')].map(g => ({
+          data: g.getAttribute('data'),
+          date: italianDateToYMD(g.getAttribute('data')),
+          maps: [...g.querySelectorAll('img')].map(i => ({ src: i.getAttribute('src'), caption: i.getAttribute('caption') || '' }))
+            .filter(m => /^https:\/\//.test(m.src)),
+          ...splitSections(g.querySelector('text')?.textContent),
+        })),
+      };
+    }
+  }
+  return {
+    issued: bul ? `${bul.getAttribute('date')} ${bul.getAttribute('time')}` : '',
+    updated: w.querySelector('data_aggiornamento')?.getAttribute('date') || '',
+    zoneName: mg?.getAttribute('name') || '', days, text,
+  };
+}
+
+
+// ---------------- formatting ----------------
+const fmtH = h => { if (h == null) return '–'; const H = Math.floor(h), M = Math.round((h - H) * 60 / 15) * 15; return `${String(H + (M === 60 ? 1 : 0)).padStart(2, '0')}:${String(M % 60).padStart(2, '0')}`; };
+const pct = p => (p == null ? '–' : `${Math.round(p * 100)}%`);
+const dayName = (ymd, d) => {
+  if (d === 0) return 'Oggi';
+  if (d === 1) return 'Domani';
+  const [y, m, dd] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString('it-IT', { weekday: 'long', timeZone: 'UTC' }).replace(/^./, c => c.toUpperCase());
+};
+const dateShort = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+const arpavIcon = img => (img ? `https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/${img}` : null);
+
+// ---------------- forecast issued at 20:00 the evening before ----------------
+const OM_SINGLE = 'https://single-runs-api.open-meteo.com/v1/forecast';
+// For each model, the latest run already available at 20:00 yesterday (Core.RUN_SCHEDULE), one request per model.
+// If that run is missing on Open-Meteo, the one before. Returns the merged multi-model JSON plus the runs used.
+async function fetchEveningRuns({ lat, lon }, date = Core.todayYMD()) {
+  const eve = Core.addDays(date, -1);
+  const deadline = Core.localToUTC(eve, Core.EVENING_HOUR);
+  const endOfDay = Core.localToUTC(date, 24);
+  const one = async (id, back = 0) => {
+    const run = Core.runAvailableAt(id, deadline, back);
+    const hours = Math.ceil((endOfDay - run) / 3600e3) + 1;
+    const q = new URLSearchParams({ latitude: lat, longitude: lon, hourly: Core.HOURLY_VARS.join(','), models: id,
+      run: Core.isoRun(run), forecast_hours: hours, timezone: Core.TZ });
+    try {
+      const json = await getJSON(`${OM_SINGLE}?${q}`, true);
+      if (json.error || !json.hourly) throw new Error(json.reason || 'vuota');
+      return { id, run, json };
+    } catch (e) {
+      if (back < 1) return one(id, back + 1);
+      return null;
+    }
+  };
+  const res = (await Promise.all(Object.keys(Core.RUN_SCHEDULE).map(id => one(id)))).filter(Boolean);
+  if (!res.length) throw new Error('nessuna corsa disponibile');
+  return { at: deadline.toISOString(), runs: res.map(r => ({ id: r.id, run: r.run.toISOString() })), json: Core.mergeRuns(res) };
+}
+
+// Ensemble with every variable the drying physics needs (only for the evening check: ~300 kB).
+function fetchEnsembleFull({ lat, lon }) {
+  const q = new URLSearchParams({ latitude: lat, longitude: lon, hourly: Core.ENS_FULL_VARS.join(','),
+    models: Core.ENS_MODELS.join(','), forecast_days: 2, timezone: Core.TZ });
+  return getJSON(`${OM_ENS}?${q}`);
+}
+
+// ---------------- ARPAV station data and archive (branch `dati`, written by tools/archivia.py) ----------------
+// Same origin first (local test server, or a future Pages deployment that includes it), then GitHub raw.
+const DATI_BASES = ['dati/', 'https://raw.githubusercontent.com/JFadanni/meteo/dati/'];
+let datiBase = null;
+async function getDati(path, kind = 'json') {
+  const bases = datiBase ? [datiBase] : DATI_BASES;
+  let err;
+  for (const b of bases) {
+    try {
+      const r = await fetch(b + path, { cache: 'no-store' });
+      if (!r.ok) throw new Error(`${r.status} ${b + path}`);
+      datiBase = b;
+      if (kind === 'json') return await r.json();
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
+      if (doc.querySelector('parsererror')) throw new Error('XML non valido');
+      return doc;
+    } catch (e) { err = e; }
+  }
+  throw err;
+}
+const datiUrl = path => (datiBase || DATI_BASES[0]) + path;
+// Nearest stations for the location; elevation from the Open-Meteo response (model terrain at that point).
+async function fetchObs({ lat, lon }, elev) {
+  const list = await getDati('obs/stazioni.json');
+  const pick = Core.pickStations(list.stazioni, lat, lon, elev);
+  if (!pick) return { updated: list.aggiornato, pick: null, map: null };
+  const ids = [...new Set([pick.main, pick.sun, pick.wind].filter(Boolean).map(s => s.id))];
+  const files = Object.fromEntries(await Promise.all(ids.map(async id => [id, await getDati(`obs/${id}.json`)])));
+  const full = s => (s ? { ...s, ...files[s.id] } : null);
+  const st = { main: full(pick.main), sun: full(pick.sun), wind: full(pick.wind) };
+  return { updated: list.aggiornato, pick: st, map: Core.obsByHour(st) };
+}
+const evenArchivePath = date => `archivio/${date.slice(0, 4)}/${date}/sera/`;
+
+// ---------------- local history (this phone only; exportable for the calibration) ----------------
+// bucato.storico = { 'YYYY-MM-DD': { snaps: [{at, d, score, P, dryFrac, dryAt, conf, load}], serale: {...}, esito: {...} } }
+const LS_HIST = 'bucato.storico';
+const hist = {
+  all() { return store.get(LS_HIST) || {}; },
+  save(h) {
+    const keys = Object.keys(h).sort();
+    for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete h[k];   // keep ~2 months
+    store.set(LS_HIST, h);
+  },
+  day(date) { return this.all()[date] || null; },
+  // one snapshot per day shown, at most one every 30 min (the last one wins)
+  snapshot(res, at = new Date()) {
+    const h = this.all();
+    for (const day of res.days.slice(0, 2)) {
+      if (day.score == null) continue;
+      const e = (h[day.date] ||= { snaps: [] });
+      const snap = { at: at.toISOString(), d: day.d, score: day.score, P: round2(day.P), dryFrac: round2(day.dryFrac),
+        dryAt: day.dryAt != null ? round2(day.dryAt) : null, conf: day.conf, load: day.load };
+      const last = e.snaps[e.snaps.length - 1];
+      if (last && at - Date.parse(last.at) < 30 * 60e3) e.snaps[e.snaps.length - 1] = snap; else e.snaps.push(snap);
+      e.snaps = e.snaps.slice(-24);
+    }
+    this.save(h);
+  },
+  set(date, key, value) { const h = this.all(); (h[date] ||= { snaps: [] })[key] = value; this.save(h); },
+};
+const round2 = x => (x == null ? null : Math.round(x * 100) / 100);

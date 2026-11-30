@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bucato — previsto e osservato</title>
+  <meta name="description" content="Confronto tra le previsioni e il meteo osservato alla stazione ARPAV più vicina.">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="cmp-page">
+  <header class="top">
+    <div class="loc">
+      <a href="./" class="back">← Bucato</a>
+      <div class="place">Previsto e osservato</div>
+      <div id="place" class="muted small">…</div>
+    </div>
+    <div class="actions">
+      <button id="refresh" type="button" aria-label="Aggiorna">⟳</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="status" class="status" hidden></div>
+    <section id="summary" class="cmp-card"><p class="muted">Caricamento…</p></section>
+    <section id="drying" class="cmp-card" hidden></section>
+    <section id="charts" class="cmp-card" hidden></section>
+    <section id="evolution" class="cmp-card" hidden></section>
+    <section id="history" class="cmp-card" hidden></section>
+
+    <details class="method">
+      <summary>Da dove vengono i dati</summary>
+      <p><b>Osservato</b>: stazioni della rete meteorologica ARPAV (dati automatici, non ancora validati), aggiornati alle 9, alle 12 e alle 16.
+        Si usa la stazione più vicina che misura temperatura e umidità, pesando anche la differenza di quota (10 m contano come 1 km).
+        Se non misura sole o vento, quelli vengono da un’altra stazione entro 30 km. Il vento è riportato a 10 m di altezza.
+        Le ore sono quelle italiane; la pioggia delle 14 è quella caduta tra le 13 e le 14.</p>
+      <p><b>Previsione delle 20 di ieri</b>: per ogni modello, l’ultima corsa che era già disponibile alle 20 della sera prima
+        (Open-Meteo, archivio delle singole corse), con il bollettino ARPAV di quell’ora salvato dall’archivio automatico.
+        <b>Previsione attuale</b>: le ultime corse. In entrambe è la media dei modelli con gli stessi pesi usati dall’app.</p>
+      <p><b>Asciugatura</b>: stesso calcolo della pagina principale, ma usando solo la radiazione globale, l’unica che le stazioni
+        misurano, in tutte e tre le colonne, così il confronto è alla pari.</p>
+      <p><b>Archivio per la taratura</b>: ogni giorno vengono salvate le osservazioni orarie di tutte le stazioni, e per i punti
+        scelti la previsione delle 20 della sera prima e quella delle 9 (modelli, scenari ensemble, corse precedenti, bollettino ARPAV).
+        Lo storico delle verifiche serali fatte da questo telefono si può esportare qui sotto.</p>
+    </details>
+  </main>
+
+  <footer class="foot small muted">
+    <div>Dati: <a href="https://www.arpa.veneto.it/dati-ambientali/open-data/dati-arpav-in-formato-xml" target="_blank" rel="noopener">ARPAV</a> (CC BY 4.0),
+      <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Non è un prodotto ufficiale ARPAV.</div>
+  </footer>
+
+  <script src="core.js"></script>
+  <script src="shared.js"></script>
+  <script src="confronto.js"></script>
+</body>
+</html>

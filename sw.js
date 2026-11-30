@@ -1,7 +1,7 @@
 // Service worker: cache the app shell so it opens offline; forecasts are always fetched live
 // (the app keeps the last forecast in localStorage as an offline fallback).
-const CACHE = 'bucato-v5';
-const SHELL = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest',
+const CACHE = 'bucato-v6';
+const SHELL = ['./', 'index.html', 'confronto.html', 'style.css', 'core.js', 'shared.js', 'app.js', 'confronto.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -14,6 +14,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || e.request.method !== 'GET') return; // APIs: straight to network
+  if (url.pathname.includes('/dati/')) return;                                // station data: always live
   // network-first for the shell, so updates arrive; cache fallback when offline
   e.respondWith(fetch(e.request).then(r => {
     const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r;

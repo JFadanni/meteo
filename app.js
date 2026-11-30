@@ -1,188 +1,5 @@
-// app.js — data fetching (ARPAV + Open-Meteo), ARPAV XML parsing, rendering.
+// app.js — main page: best day, evening check, rendering. Needs core.js and shared.js.
 'use strict';
-
-const ARPAV_XML = 'https://www.arpa.veneto.it/risorse/data-bollettini/meteo/bollettini/it/xml/';
-const OM = 'https://api.open-meteo.com/v1/forecast';
-const OM_ENS = 'https://ensemble-api.open-meteo.com/v1/ensemble';
-const OM_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
-const LS_LOC = 'bucato.location';
-const LS_CACHE = 'bucato.cache';
-
-const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
-
-const $ = s => document.querySelector(s);
-const el = (tag, attrs = {}, ...kids) => {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'style') e.style.cssText = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (v != null) e.setAttribute(k, v);
-  }
-  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return e;
-};
-
-const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
-};
-
-let loc = store.get(LS_LOC) || DEFAULT_LOC;
-const LS_LOAD = 'bucato.load';
-const LS_SETUP = 'bucato.setup';
-let loadType = store.get(LS_LOAD);
-if (!Core.LOADS[loadType]) loadType = 'misto';
-let setup = sanitizeSetup(store.get(LS_SETUP));
-let lastRender = null; // re-render without refetching when the load type or setup changes
-
-// Where/how the laundry is hung and the spin speed; anything unknown falls back to the default.
-function sanitizeSetup(v) {
-  const d = Core.DEFAULT_SETUP, o = v && typeof v === 'object' ? v : {};
-  return {
-    rpm: Core.RPMS.includes(o.rpm) ? o.rpm : d.rpm,
-    site: Core.SITES[o.site] ? o.site : d.site,
-    spacing: Core.SPACINGS[o.spacing] ? o.spacing : d.spacing,
-    facing: o.facing in Core.FACINGS ? o.facing : null,
-  };
-}
-
-// ---------------- fetching ----------------
-async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
-  return r.json();
-}
-async function getXML(url) {
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
-  const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
-  if (doc.querySelector('parsererror')) throw new Error('ARPAV XML parse error');
-  return doc;
-}
-
-function fetchDeterministic({ lat, lon }) {
-  const q = new URLSearchParams({
-    latitude: lat, longitude: lon, hourly: Core.HOURLY_VARS.join(','),
-    models: Core.MODELS.map(m => m.id).join(','), forecast_days: 6, timezone: Core.TZ,
-  });
-  return getJSON(`${OM}?${q}`);
-}
-function fetchEnsemble({ lat, lon }) {
-  const q = new URLSearchParams({
-    latitude: lat, longitude: lon, hourly: 'precipitation',
-    models: Core.ENS_MODELS.join(','), forecast_days: 6, timezone: Core.TZ,
-  });
-  return getJSON(`${OM_ENS}?${q}`);
-}
-// Same models, forecast issued 24 h earlier for the same hours → run-to-run stability (D0–D2).
-function fetchPrevious({ lat, lon }) {
-  const q = new URLSearchParams({
-    latitude: lat, longitude: lon, hourly: 'precipitation_previous_day1',
-    models: Core.PREV_MODELS.join(','), forecast_days: 3, timezone: Core.TZ,
-  });
-  return getJSON(`https://previous-runs-api.open-meteo.com/v1/forecast?${q}`);
-}
-function fetchSun({ lat, lon }) {
-  const q = new URLSearchParams({ latitude: lat, longitude: lon, daily: 'sunrise,sunset', forecast_days: 6, timezone: Core.TZ });
-  return getJSON(`${OM}?${q}`);
-}
-
-// Strip HTML/entities from ARPAV CDATA safely (never injected as HTML).
-const plain = s => new DOMParser().parseFromString(s || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
-
-// ARPAV day text is HTML like "<b>Tempo atteso: </b>…<br /><b>Precipitazioni: </b>…".
-// Split it into labelled sections (as plain text, never injected as HTML).
-function splitSections(html) {
-  const body = new DOMParser().parseFromString(html || '', 'text/html').body;
-  const sections = []; let cur = null;
-  for (const n of body.childNodes) {
-    if (n.nodeName === 'B' || n.nodeName === 'STRONG') {
-      cur = { label: n.textContent.replace(/[:\s]+$/, '').trim(), text: '' }; sections.push(cur);
-    } else if (n.nodeName !== 'BR') {
-      if (!cur) { cur = { label: '', text: '' }; sections.push(cur); }
-      cur.text += n.textContent;
-    }
-  }
-  let previsore = null, attendibilita = null;
-  const out = [];
-  for (const s of sections) {
-    s.text = s.text.replace(/\s*Previsore:\s*([^\n]+)/i, (_, p) => { previsore = p.trim(); return ''; }).replace(/\s+/g, ' ').trim();
-    if (/^attendibilit/i.test(s.label)) { attendibilita = s.text; continue; }
-    if (s.label || s.text) out.push(s);
-  }
-  return { sections: out, previsore, attendibilita };
-}
-
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-function italianDateToYMD(s) {
-  const m = /(\d{1,2})\s+([a-zà]+)/i.exec(s || ''); if (!m) return null;
-  const mon = MESI.indexOf(m[2].toLowerCase()); if (mon < 0) return null;
-  const today = Core.todayYMD(); let y = Number(today.slice(0, 4));
-  if (mon === 0 && today.slice(5, 7) === '12') y++;            // bulletin crossing new year
-  return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-}
-
-async function fetchArpav(zoneId) {
-  const [widget, utenti, bot] = await Promise.allSettled([getXML(ARPAV_XML + 'bollettino_widget.xml'),
-    getXML(ARPAV_XML + 'bollettino_utenti.xml'), getXML(ARPAV_XML + 'bollettino_bot.xml')]);
-  if (widget.status !== 'fulfilled') throw widget.reason;
-  const w = widget.value;
-  const bul = w.querySelector('bulletin');
-  const mg = w.querySelector(`meteogram[zoneid="${zoneId}"]`);
-  const days = mg ? [...mg.querySelectorAll('day')].map(d => {
-    const t = [...d.querySelectorAll('temp')].find(x => !x.getAttribute('meters')) || d.querySelector('temp');
-    const sky = d.querySelector('sky'), rain = d.querySelector('rain');
-    return {
-      date: d.getAttribute('date'), time: d.getAttribute('time'),
-      tmin: t?.getAttribute('min') || '', tmax: t?.getAttribute('max') || '',
-      tLabel: t?.getAttribute('meters') ? `${t.getAttribute('meters')} m` : '',
-      img: sky?.getAttribute('img') || '', sky: sky?.textContent.trim() || '',
-      rainPerc: parseInt(rain?.getAttribute('perc') || '0', 10) || 0, rain: rain?.textContent.trim() || '',
-    };
-  }) : [];
-
-  // forecaster's reliability ("attendibilità") for each slot of this zone
-  if (bot.status === 'fulfilled') {
-    const mz = bot.value.querySelector(`meteogramma[zoneid="${zoneId}"]`);
-    for (const sc of mz ? mz.querySelectorAll('scadenza') : []) {
-      const lab = sc.getAttribute('data') || '';
-      const date = italianDateToYMD(lab);
-      const time = /notte|mattin/i.test(lab) ? 'am' : /pomerig|sera/i.test(lab) ? 'pm' : 'all';
-      const att = sc.querySelector('ATTENDIBILITA')?.textContent.trim();
-      const e = days.find(x => x.date === date && x.time === time);
-      if (e && att) e.att = att;
-    }
-  }
-
-  let text = null;
-  if (utenti.status === 'fulfilled') {
-    // Dolomiti Meteo for mountains/prealps, Meteo Pianura for plain and coast, Meteo Veneto otherwise
-    const id = [1, 2, 3, 4, 8].includes(zoneId) ? 'DM' : zoneId === 5 ? 'MV' : 'MP';
-    const b = utenti.value.querySelector(`bollettino[bollettinoid="${id}"]`) ||
-      utenti.value.querySelector('bollettino[bollettinoid="MV"]') || utenti.value.querySelector('bollettino');
-    if (b) {
-      text = {
-        name: b.getAttribute('name'), title: b.getAttribute('title'),
-        evol: plain(b.querySelector('evoluzionegenerale')?.textContent),
-        avviso: plain(b.querySelector('avviso')?.textContent),
-        fenomeni: plain(b.querySelector('fenomeniparticolari')?.textContent),
-        days: [...b.querySelectorAll('giorno')].map(g => ({
-          data: g.getAttribute('data'),
-          date: italianDateToYMD(g.getAttribute('data')),
-          maps: [...g.querySelectorAll('img')].map(i => ({ src: i.getAttribute('src'), caption: i.getAttribute('caption') || '' }))
-            .filter(m => /^https:\/\//.test(m.src)),
-          ...splitSections(g.querySelector('text')?.textContent),
-        })),
-      };
-    }
-  }
-  return {
-    issued: bul ? `${bul.getAttribute('date')} ${bul.getAttribute('time')}` : '',
-    updated: w.querySelector('data_aggiornamento')?.getAttribute('date') || '',
-    zoneName: mg?.getAttribute('name') || '', days, text,
-  };
-}
 
 // ---------------- main flow ----------------
 async function load() {
@@ -210,7 +27,21 @@ async function load() {
   if (!raw.arpav && inVeneto) warn.push('bollettino ARPAV non disponibile');
   if (!raw.ens) warn.push('ensemble non disponibile');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
-  render(raw, zone, inVeneto);
+  obsState = null; ensFull = null; evening.requested = false;
+  const res = render(raw, zone, inVeneto);
+  hist.snapshot(res);                                   // track how the forecast for today/tomorrow evolves
+  loadObs(raw);
+}
+
+// ---------------- observations at the nearest ARPAV station ----------------
+let obsState = null;          // { pick, map, compare } once loaded
+async function loadObs(raw) {
+  try {
+    const o = await fetchObs(loc, raw.det?.elevation);
+    if (!o.pick) return;
+    obsState = o;
+    if (lastRender) render(...lastRender);
+  } catch { /* station data are optional */ }
 }
 
 function render(raw, zone, inVeneto) {
@@ -219,27 +50,82 @@ function render(raw, zone, inVeneto) {
   const ens = raw.ens ? Core.parseEnsemble(raw.ens) : null;
   const prev = raw.prev ? Core.parsePrevious(raw.prev) : null;
   const res = Core.analyse({ det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup, lat: loc.lat });
+  if (obsState) obsState.compare = Core.compareToday({ obs: obsState.map, det, sun: raw.sun, lat: loc.lat, load: loadType, setup });
   renderLoadPicker();
   renderSetup();
   renderDayBar(res);
   renderHero(res);
   renderDays(res, raw.arpav);
   renderArpavText(raw.arpav, inVeneto);
+  renderEvening(res, prev);
   $('#updated').textContent = `Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` +
     (raw.arpav ? ` · Bollettino ARPAV ${raw.arpav.issued}${raw.arpav.updated ? `, aggiornamento ${raw.arpav.updated}` : ''}` : '');
+  return res;
 }
 
+// ---------------- evening check ----------------
+// From 17:00 (the 12 UTC runs are out, the sun has set) when tomorrow is the best day, or on request.
+const EVENING_FROM = 17;
+const evening = { requested: false, loading: false, error: null };
+let ensFull = null;           // parsed full ensemble, fetched once per load
+const eveningActive = res => res.days[1]?.score != null &&
+  (evening.requested || (Core.nowHourFloat() >= EVENING_FROM && res.best && res.best.d === 1));
+function renderEvening(res, prev) {
+  const box = $('#evening'); if (!box) return;
+  const tomorrow = res.days[1];
+  if (!eveningActive(res)) { box.hidden = true; return; }
+  box.hidden = false;
+  if (!ensFull) {
+    box.className = 'evening'; box.replaceChildren(el('div', { class: 'ev-kicker' }, 'Verifica serale per domani'),
+      el('p', { class: 'muted' }, evening.error ? `Verifica non riuscita: ${evening.error}` : 'Controllo scenari, tendenza delle ultime corse, nebbia e osservazioni di oggi…'));
+    if (!evening.loading && !evening.error) {
+      evening.loading = true;
+      fetchEnsembleFull(loc).then(j => { ensFull = Core.parseEnsembleFull(j); })
+        .catch(e => { evening.error = e.message; })
+        .finally(() => { evening.loading = false; if (lastRender) render(...lastRender); });
+    }
+    return;
+  }
+  const chk = Core.eveningCheck({ day: tomorrow, ensFull, prev, compare: obsState?.compare, setup, lat: loc.lat });
+  const isEvening = Core.nowHourFloat() >= EVENING_FROM;
+  if (isEvening) {
+    hist.set(tomorrow.date, 'serale', { at: new Date().toISOString(), score: chk.score, cat: chk.cat, rel: chk.rel, R: round2(chk.R),
+      pSame: round2(chk.ens?.pSame), pGood: round2(chk.ens?.pGood), q10: chk.ens?.q10, q50: chk.ens?.q50, q90: chk.ens?.q90,
+      trend: chk.trend ? Math.round(chk.trend.d1) : null, P: round2(tomorrow.P), dryFrac: round2(tomorrow.dryFrac),
+      reasons: chk.reasons.map(r => r.k), load: tomorrow.load });
+  }
+  const head = {
+    alta: ['✅', res.best?.d === 1 ? 'Previsione solida: domani è il giorno giusto' : 'Previsione solida per domani', 'È improbabile che cambi domattina.'],
+    media: ['🟡', 'Probabile, ma ricontrolla domattina', 'Prima di stendere guarda di nuovo l’app: dopo le 7 sono uscite le corse della notte.'],
+    bassa: ['⚠️', 'Affidabilità bassa: la previsione per domani può cambiare', 'Non contarci troppo e ricontrolla domattina prima di stendere.'],
+  }[chk.rel];
+  const alt = chk.rel !== 'alta' ? res.days.filter(d => d.d !== 1 && d.score != null && !d.lateToday).sort((a, b) => b.score - a.score)[0] : null;
+  const ens = chk.ens;
+  const tr = chk.trend;
+  box.className = `evening r-${chk.rel}`;
+  box.replaceChildren(...kids(
+    el('div', { class: 'ev-kicker' }, `Verifica serale per ${dayName(tomorrow.date, 1).toLowerCase()} ${dateShort(tomorrow.date)}`,
+      isEvening ? el('span', { class: 'muted' }, ` · alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`) : null),
+    el('div', { class: 'ev-head' }, el('span', { 'aria-hidden': 'true' }, head[0] + ' '), head[1]),
+    el('p', { class: 'ev-sub' }, head[2]),
+    el('dl', { class: 'metrics ev-metrics' },
+      metric('Affidabilità', chk.rel, `indice ${Math.round(chk.R * 100)}/100`),
+      ens ? metric('Il giudizio regge', `${Math.round(ens.pSame * 100)} su 100`, `scenari con punteggio ${chk.catName}`) : metric('Ensemble', '–', 'non disponibile'),
+      ens ? metric('Punteggio negli scenari', `${ens.q10}–${ens.q90}`, `mediana ${ens.q50} · previsione ${chk.score}`) : null,
+      tr ? metric('Rispetto a ieri', `${tr.d1 >= 0 ? '+' : '−'}${Math.abs(Math.round(tr.d1))} punti`, tr.d2 != null ? `due giorni fa → ieri: ${tr.d2 >= 0 ? '+' : '−'}${Math.abs(Math.round(tr.d2))}` : 'corse di 24 h fa') : null),
+    chk.reasons.length
+      ? el('ul', { class: 'ev-reasons' }, chk.reasons.map(r => el('li', { class: `sev${r.sev}` }, r.t)))
+      : el('p', { class: 'muted small' }, 'Nessun segnale di instabilità: scenari concordi, previsione stabile tra una corsa e l’altra.'),
+    alt && alt.score > tomorrow.score - 15 ? el('p', { class: 'ev-alt' }, `Alternativa: ${dayName(alt.date, alt.d).toLowerCase()} ${dateShort(alt.date)} (punteggio ${alt.score}).`) : null,
+    el('details', { class: 'ev-why' }, el('summary', {}, 'Come funziona la verifica'),
+      el('p', {}, 'Per ognuno degli scenari dell’ensemble (fino a 103 con umidità e radiazione) si rifà il calcolo completo dell’asciugatura e della pioggia, e si conta in quanti il giudizio resta lo stesso. ' +
+        'Poi si guarda come è cambiata la previsione nelle corse di 24 e 48 ore fa (una tendenza tende a continuare), se i modelli sono d’accordo sulla nebbia del mattino, ' +
+        'se la pioggia è al bordo della finestra di stesa, quanto i modelli hanno sbagliato oggi alla stazione ARPAV più vicina e l’attendibilità indicata da ARPAV.'),
+      el('p', {}, 'Ogni sera il risultato viene salvato sul telefono, e la pagina di confronto lo mette a fianco di ciò che è successo davvero: servirà a tarare la verifica.'))));
+}
+
+
 // ---------------- rendering ----------------
-const fmtH = h => { if (h == null) return '–'; const H = Math.floor(h), M = Math.round((h - H) * 60 / 15) * 15; return `${String(H + (M === 60 ? 1 : 0)).padStart(2, '0')}:${String(M % 60).padStart(2, '0')}`; };
-const pct = p => (p == null ? '–' : `${Math.round(p * 100)}%`);
-const dayName = (ymd, d) => {
-  if (d === 0) return 'Oggi';
-  if (d === 1) return 'Domani';
-  const [y, m, dd] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString('it-IT', { weekday: 'long', timeZone: 'UTC' }).replace(/^./, c => c.toUpperCase());
-};
-const dateShort = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
-const arpavIcon = img => (img ? `https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/${img}` : null);
 
 function setStatus(msg, warn = false) {
   const s = $('#status'); s.textContent = msg; s.hidden = !msg; s.classList.toggle('warn', warn);
@@ -267,6 +153,36 @@ function renderHero({ best, days }) {
         el('div', { class: 'hero-detail' }, plan(best)),
         hintLine(best, v))),
   );
+}
+
+// Today: what was forecast last evening, what the nearest station measured so far, link to the comparison page.
+function eveningVsNow(day) {
+  const e = hist.day(day.date)?.serale;
+  if (!e || day.score == null) return null;
+  const nowCat = Core.category(day.score), same = nowCat === e.cat;
+  const at = new Date(e.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return el('div', { class: `track-eve ${same ? 'same' : 'changed'}` },
+    `Ieri sera alle ${at}: ${e.score} (affidabilità ${e.rel}) → ora ${day.score}: `,
+    el('b', {}, same ? 'confermato ✓' : nowCat > e.cat ? 'migliorato' : 'peggiorato'));
+}
+function todayTrack(day) {
+  const box = el('div', { class: 'track' });
+  const ev = eveningVsNow(day);
+  if (ev) box.append(ev);
+  const c = obsState?.compare, st = obsState?.pick?.main;
+  if (c?.lastObs && st) {
+    const r = c.rows.find(x => x.key === c.lastObs);
+    const o = r.obs, f = r.now;
+    const rainToday = c.rain ? c.rain.obs : null;
+    const v = (x, u, nd = 0) => (x == null ? '–' : `${x.toFixed(nd).replace('.', ',')}${u}`);
+    box.append(el('div', { class: 'track-obs' },
+      el('span', { class: 'src' }, 'OSSERVATO'),
+      el('span', {}, `${st.nome} alle ${c.lastObs.slice(11, 16)}: `, el('b', {}, `${v(o.T, '°', 1)}, UR ${v(o.RH, '%')}`),
+        rainToday != null ? `, pioggia oggi ${v(rainToday, ' mm', 1)}` : '',
+        el('span', { class: 'muted' }, ` · previsto ${v(f.T, '°', 1)}, ${v(f.RH, '%')}`))));
+  }
+  box.append(el('a', { class: 'track-link', href: 'confronto.html' }, 'Confronto tra previsioni e meteo osservato →'));
+  return box;
 }
 
 function plan(day) {
@@ -329,6 +245,13 @@ function renderDays({ days, best }) {
         day.lateToday ? null : whyLine(day, v),
         day.lateToday ? null : hintLine(day, v)),
       day.lateToday ? null : scoreRing(day, 48)));
+    if (day.d === 0) card.append(todayTrack(day));
+    if (day.d === 1 && day.score != null && !eveningActive({ days, best })) {
+      card.append(el('button', { type: 'button', class: 'ev-btn', onclick: () => {
+        evening.requested = true; evening.error = null; render(...lastRender);
+        $('#evening')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } }, '🔎 Verifica approfondita della previsione per domani'));
+    }
 
     if (!day.lateToday) {
       // ARPAV row

@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Bucato — raccolta e archivio dei dati per il confronto previsto/osservato e la taratura futura.
+
+Gira in una GitHub Action (vedi .github/workflows/dati.yml) e pubblica la cartella --out nel ramo `dati`.
+Solo libreria standard di Python (>= 3.9).
+
+Fasce orarie (ora italiana); ognuna viene eseguita una sola volta al giorno, alla prima esecuzione utile:
+  09  osservazioni ARPAV + previsione "del mattino" per oggi (modelli, ensemble, run precedenti)
+  12  osservazioni ARPAV
+  16  osservazioni ARPAV
+  20  previsione "della sera" per domani (modelli, ensemble, run precedenti, bollettino ARPAV) — niente stazioni
+
+Struttura dell'output:
+  obs/stazioni.json                 anagrafica stazioni meteo/agro ARPAV con sensori e ultimo dato
+  obs/<id>.json                     dati orari delle ultime ~60 h di ogni stazione (ora locale, come Open-Meteo)
+  obs/corse.json                    ultime corse disponibili dei modelli (Open-Meteo meta.json)
+  archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz       dati orari del giorno, tutte le stazioni
+  archivio/AAAA/AAAA-MM-GG/sera/…   previsione per quel giorno emessa alle 20 del giorno prima
+  archivio/AAAA/AAAA-MM-GG/mattina/… previsione per quel giorno emessa alle 9
+  stato.json                        fasce già eseguite
+
+Orari: ARPAV usa sempre l'ora solare (UTC+1). Qui tutto viene convertito in ora locale Europe/Rome con chiavi
+"AAAA-MM-GGTHH:00" (fine dell'ora: la pioggia delle 14 è quella caduta tra le 13 e le 14), come Open-Meteo.
+
+Uso:  python3 tools/archivia.py --out dati [--fascia 9|12|16|20] [--forza] [--stazioni 234,111] [--segnala FILE]
+"""
+import argparse
+import concurrent.futures as cf
+import datetime as dt
+import gzip
+import json
+import math
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
+
+ROME = ZoneInfo('Europe/Rome')
+UTC = dt.timezone.utc
+SOLARE = dt.timezone(dt.timedelta(hours=1))      # ora solare ARPAV
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+ARPAV_STAZ = 'https://meteo.arpa.veneto.it/meteo/dati_meteo/xml/'
+ARPAV_BOLL = 'https://www.arpa.veneto.it/risorse/data-bollettini/meteo/bollettini/it/xml/'
+OM = 'https://api.open-meteo.com/v1/forecast'
+OM_ENS = 'https://ensemble-api.open-meteo.com/v1/ensemble'
+OM_PREV = 'https://previous-runs-api.open-meteo.com/v1/forecast'
+UA = {'User-Agent': 'bucato-archivio/1.0 (+https://github.com/JFadanni/meteo)'}
+
+# Insiemi di dati Open-Meteo di cui registrare l'ultima corsa disponibile (per sapere quale run stiamo archiviando).
+CORSE = {
+    'italia_meteo_arpae_icon_2i': 'italia_meteo_arpae_icon_2i', 'icon_d2': 'dwd_icon_d2',
+    'meteoswiss_icon_ch1': 'meteoswiss_icon_ch1', 'meteoswiss_icon_ch2': 'meteoswiss_icon_ch2',
+    'meteofrance_arome_france': 'meteofrance_arome_france0025', 'ecmwf_ifs': 'ecmwf_ifs',
+    'ecmwf_ifs025_ensemble': 'ecmwf_ifs025_ensemble',
+}
+ENS_VARS = ['temperature_2m', 'relative_humidity_2m', 'precipitation', 'wind_speed_10m', 'wind_direction_10m',
+            'shortwave_radiation', 'direct_normal_irradiance', 'diffuse_radiation', 'cloud_cover']
+PREV_VARS = ['temperature_2m', 'relative_humidity_2m', 'precipitation', 'shortwave_radiation', 'wind_speed_10m', 'cloud_cover']
+ORE_LUCE = range(6, 21)   # ore archiviate per l'ensemble (fine ora 06..20): la finestra di stesa sta sempre qui
+
+SENSORI = {'TEMP': 'T', 'UMID': 'RH', 'PREC': 'P', 'RADSOL': 'SW', 'VVENTO': 'W', 'DVENTO': 'WD', 'VISIB': 'VIS'}
+
+
+# ---------------------------------------------------------------- utilità
+def get(url, timeout=60, tries=3):
+    import time
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = r.read()
+            if not data:
+                raise ValueError('risposta vuota')
+            return data
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
+
+
+def get_json(url, params=None):
+    if params:
+        url += '?' + urllib.parse.urlencode(params)
+    return json.loads(get(url))
+
+
+def write_json(path, obj, gz=False):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode()
+    if gz:
+        with open(path, 'wb') as f, gzip.GzipFile(fileobj=f, mode='wb', mtime=0) as g:
+            g.write(data)
+    else:
+        with open(path, 'wb') as f:
+            f.write(data)
+
+
+def read_json(path, default=None):
+    try:
+        if path.endswith('.gz'):
+            with gzip.open(path, 'rb') as f:
+                return json.loads(f.read())
+        with open(path, 'rb') as f:
+            return json.loads(f.read())
+    except (OSError, ValueError):
+        return default
+
+
+def write_bytes(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data)
+
+
+def key_local(t_utc):
+    return t_utc.astimezone(ROME).strftime('%Y-%m-%dT%H:00')
+
+
+def num(s):
+    try:
+        v = float(s)
+        return v if math.isfinite(v) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def r1(v, nd=1):
+    return None if v is None else round(v, nd)
+
+
+def core_ids():
+    """Modelli, ensemble e variabili orarie letti da core.js, così l'archivio usa le stesse fonti dell'app."""
+    src = open(os.path.join(ROOT, 'core.js'), encoding='utf-8').read()
+    blk = lambda name: re.search(rf'const {name} = \[(.*?)\];', src, re.S).group(1)
+    models = re.findall(r"id: '([^']+)'", blk('MODELS'))
+    ens = re.findall(r"id: '([^']+)'", blk('ENSEMBLES'))
+    hv = re.findall(r"'([a-z0-9_]+)'", blk('HOURLY_VARS'))
+    prev = re.findall(r"'([a-z0-9_]+)'", blk('PREV_MODELS'))
+    if not models or not ens or not hv:
+        raise RuntimeError('impossibile leggere MODELS/ENSEMBLES/HOURLY_VARS da core.js')
+    return models, ens, hv, prev
+
+
+# ---------------------------------------------------------------- stazioni ARPAV
+def parse_stazioni(xml_bytes):
+    root = ET.fromstring(xml_bytes)
+    out = []
+    for s in root.iter('STAZIONE'):
+        g = lambda t: (s.findtext(t) or '').strip()
+        if g('TIPOSTAZ') not in ('METEO', 'AGRO'):
+            continue
+        out.append({'id': int(g('IDSTAZ')), 'nome': g('NOME'), 'lat': float(g('Y')), 'lon': float(g('X')),
+                    'z': num(g('QUOTA')), 'tipo': g('TIPOSTAZ'), 'comune': g('COMUNE').title(), 'prov': g('PROVINCIA'),
+                    'file': g('LINKSTAZ')})
+    return out
+
+
+def parse_stazione(xml_bytes):
+    """Dati semi-orari → orari in ora locale. Ritorna {var: {chiave: valore}}, quota anemometro."""
+    root = ET.fromstring(xml_bytes)
+    half = {}          # var -> {istante UTC: valore}
+    h_wind = None
+    for sen in root.iter('SENSORE'):
+        typ = (sen.findtext('TYPE') or '').strip()
+        var = SENSORI.get(typ)
+        if not var:
+            continue
+        if var in ('W', 'WD'):
+            m = re.search(r'(\d+)\s*m', sen.findtext('PARAMNM') or '')
+            hz = int(m.group(1)) if m else 10
+            if var == 'W':
+                if h_wind is not None and abs(hz - 10) >= abs(h_wind - 10):
+                    continue             # più anemometri: tieni quello più vicino ai 10 m
+                h_wind = hz
+                half['W'] = {}; half.pop('WD', None)
+            elif hz != h_wind and h_wind is not None:
+                continue
+        d = half.setdefault(var, {})
+        for x in sen.iter('DATI'):
+            ist = x.get('ISTANTE')
+            v = num(x.findtext('VM'))
+            if not ist or v is None or v <= -999:
+                continue
+            t = dt.datetime.strptime(ist, '%Y%m%d%H%M').replace(tzinfo=SOLARE).astimezone(UTC)
+            d[t] = v
+    hourly = {}
+    for var, d in half.items():
+        out = {}
+        hours = sorted({t.replace(minute=0) if t.minute == 0 else (t.replace(minute=0) + dt.timedelta(hours=1)) for t in d})
+        for H in hours:
+            a, b = d.get(H - dt.timedelta(minutes=30)), d.get(H)       # semiore che terminano a H-0:30 e H
+            if var == 'P':
+                if a is None and b is None: continue
+                v = (a or 0) + (b or 0) if (a is not None and b is not None) else None   # serve l'ora completa
+                if v is None: continue
+            elif var in ('SW', 'W'):            # media dell'ora: servono entrambe le semiore
+                if a is None or b is None: continue
+                v = (a + b) / 2
+            elif var == 'WD':
+                continue                   # direzione: media vettoriale sotto, pesata con la velocità
+            elif var == 'VIS':
+                vals = [x for x in (a, b) if x is not None]
+                if not vals: continue
+                v = min(vals)
+            else:                          # T, RH: valore all'ora piena (come Open-Meteo)
+                v = b
+                if v is None: continue
+            out[key_local(H)] = v
+        if var == 'WD' and 'W' in half:
+            sp = half['W']
+            for H in hours:
+                u = vv = 0.0; n = 0
+                if H not in d or H - dt.timedelta(minutes=30) not in d:
+                    continue
+                for t in (H - dt.timedelta(minutes=30), H):
+                    if t in d and t in sp:
+                        u += sp[t] * math.sin(math.radians(d[t])); vv += sp[t] * math.cos(math.radians(d[t])); n += 1
+                if n and (u or vv):
+                    out[key_local(H)] = (math.degrees(math.atan2(u, vv)) + 360) % 360
+        hourly[var] = out
+    return hourly, h_wind
+
+
+def series(hourly, keys):
+    """{var: {key: v}} → {var: [v per key]} con arrotondamenti compatti."""
+    nd = {'T': 1, 'RH': 0, 'P': 1, 'SW': 0, 'W': 1, 'WD': 0, 'VIS': 0}
+    out = {}
+    for var, d in hourly.items():
+        vals = [d.get(k) for k in keys]
+        if any(v is not None for v in vals):
+            out[var] = [None if v is None else (round(v) if nd[var] == 0 else round(v, nd[var])) for v in vals]
+    return out
+
+
+def raccogli_osservazioni(out, now):
+    stazioni = parse_stazioni(get(ARPAV_STAZ + 'stazioni.xml'))
+
+    def one(s):
+        try:
+            return s, parse_stazione(get(ARPAV_STAZ + s['file']))
+        except Exception as e:           # una stazione che non risponde non deve fermare le altre
+            print(f"  ! {s['id']} {s['nome']}: {e}", file=sys.stderr)
+            return s, None
+
+    with cf.ThreadPoolExecutor(6) as ex:
+        res = list(ex.map(one, stazioni))
+
+    anag, per_giorno = [], {}
+    for s, r in res:
+        if not r:
+            continue
+        hourly, h_wind = r
+        keys = sorted({k for d in hourly.values() for k in d})
+        if not keys:
+            continue
+        sens = sorted(hourly.keys())
+        last = max(k for d in hourly.values() for k in d)
+        meta = {k: s[k] for k in ('id', 'nome', 'lat', 'lon', 'z', 'tipo', 'comune', 'prov')}
+        meta.update({'sens': sens, 'hW': h_wind, 'ultimo': last})
+        anag.append(meta)
+        # serie continua ora per ora dalla prima all'ultima chiave
+        t0 = dt.datetime.strptime(keys[0], '%Y-%m-%dT%H:%M').replace(tzinfo=ROME)
+        t1 = dt.datetime.strptime(keys[-1], '%Y-%m-%dT%H:%M').replace(tzinfo=ROME)
+        full, t = [], t0.astimezone(UTC)
+        while t <= t1.astimezone(UTC):
+            full.append(key_local(t)); t += dt.timedelta(hours=1)
+        write_json(os.path.join(out, 'obs', f"{s['id']}.json"), {**meta, 'time': full, **series(hourly, full)})
+        # archivio per giorno locale (le 24 chiavi del giorno: 01:00 … 24:00 = 00:00 del giorno dopo)
+        for k in keys:
+            day = (dt.datetime.strptime(k, '%Y-%m-%dT%H:%M') - dt.timedelta(minutes=1)).strftime('%Y-%m-%d')
+            per_giorno.setdefault(day, {}).setdefault(s['id'], {})
+            for var, d in hourly.items():
+                if k in d:
+                    per_giorno[day][s['id']].setdefault(var, {})[k] = d[k]
+
+    anag.sort(key=lambda x: x['id'])
+    write_json(os.path.join(out, 'obs', 'stazioni.json'), {
+        'aggiornato': now.astimezone(UTC).isoformat(timespec='minutes'),
+        'fonte': 'ARPAV — rete meteorologica regionale, dati non validati', 'licenza': 'CC BY 4.0',
+        'note': 'Ore locali Europe/Rome, chiave = fine dell’ora. W = vento medio in m/s alla quota hW (m).',
+        'stazioni': anag})
+
+    for day, by_st in per_giorno.items():
+        path = os.path.join(out, 'archivio', day[:4], day, 'osservazioni.json.gz')
+        old = read_json(path, {'stazioni': {}})
+        keys = [(dt.datetime.strptime(day, '%Y-%m-%d') + dt.timedelta(hours=h)).strftime('%Y-%m-%dT%H:00') for h in range(1, 25)]
+        for sid, hourly in by_st.items():
+            prev = old['stazioni'].get(str(sid), {})
+            merged = {}
+            for var in set(prev) | set(hourly):
+                d = {k: v for k, v in zip(keys, prev.get(var, [None] * 24)) if v is not None}
+                d.update(hourly.get(var, {}))
+                merged[var] = d
+            old['stazioni'][str(sid)] = series(merged, keys)
+        old.update({'giorno': day, 'time': keys, 'aggiornato': now.astimezone(UTC).isoformat(timespec='minutes')})
+        write_json(path, old, gz=True)
+    print(f'  osservazioni: {len(anag)} stazioni, giorni {sorted(per_giorno)}')
+    return {s['id']: s for s in anag}
+
+
+# ---------------------------------------------------------------- previsioni
+def trim(js, day, hours=None):
+    """Tiene solo le ore del giorno `day` (chiavi locali) di una risposta Open-Meteo."""
+    h = js.get('hourly') or {}
+    t = h.get('time') or []
+    idx = [i for i, k in enumerate(t) if k.startswith(day) and (hours is None or int(k[11:13]) in hours)]
+    js['hourly'] = {k: [v[i] for i in idx] for k, v in h.items()}
+    return js
+
+
+def corse_disponibili():
+    out = {}
+    for model, ds in CORSE.items():
+        try:
+            m = get_json(f'https://api.open-meteo.com/data/{ds}/static/meta.json')
+            out[model] = {'init': dt.datetime.fromtimestamp(m['last_run_initialisation_time'], UTC).isoformat(timespec='minutes'),
+                          'disponibile': dt.datetime.fromtimestamp(m['last_run_availability_time'], UTC).isoformat(timespec='minutes')}
+        except Exception as e:
+            out[model] = {'errore': str(e)[:120]}
+    return out
+
+
+def archivia_previsione(out, momento, day, stazioni, punti, now):
+    """Salva, per ogni punto, previsione deterministica, ensemble e run precedenti per il giorno `day`."""
+    models, ens, hv, prev = core_ids()
+    base = os.path.join(out, 'archivio', day[:4], day, momento)
+    corse = corse_disponibili()
+    write_json(os.path.join(out, 'obs', 'corse.json'), {'aggiornato': now.astimezone(UTC).isoformat(timespec='minutes'), 'corse': corse})
+    meta = {'momento': momento, 'giorno': day, 'emessa': now.astimezone(ROME).isoformat(timespec='minutes'),
+            'corse': corse, 'punti': [], 'modelli': models, 'ensemble': ens}
+    for sid in punti:
+        s = stazioni.get(sid)
+        if not s:
+            print(f'  ! stazione {sid} sconosciuta', file=sys.stderr); continue
+        common = {'latitude': s['lat'], 'longitude': s['lon'], 'timezone': 'Europe/Rome', 'forecast_days': 3}
+        files = {}
+        try:
+            det = get_json(OM, {**common, 'hourly': ','.join(hv), 'models': ','.join(models)})
+            write_json(os.path.join(base, f'modelli_{sid}.json.gz'), trim(det, day), gz=True); files['modelli'] = True
+        except Exception as e:
+            print(f'  ! modelli {sid}: {e}', file=sys.stderr)
+        try:
+            en = get_json(OM_ENS, {**common, 'hourly': ','.join(ENS_VARS), 'models': ','.join(ens)})
+            write_json(os.path.join(base, f'ensemble_{sid}.json.gz'), trim(en, day, ORE_LUCE), gz=True); files['ensemble'] = True
+        except Exception as e:
+            print(f'  ! ensemble {sid}: {e}', file=sys.stderr)
+        try:
+            pv = [f'{v}_previous_day{n}' for v in PREV_VARS for n in (1, 2)]
+            pr = get_json(OM_PREV, {**common, 'hourly': ','.join(pv), 'models': ','.join(prev)})
+            write_json(os.path.join(base, f'precedenti_{sid}.json.gz'), trim(pr, day), gz=True); files['precedenti'] = True
+        except Exception as e:
+            print(f'  ! run precedenti {sid}: {e}', file=sys.stderr)
+        meta['punti'].append({'stazione': sid, 'nome': s['nome'], 'lat': s['lat'], 'lon': s['lon'], 'z': s['z'], **files})
+    # bollettino ARPAV com'era in quel momento (widget e bot li legge anche l'app, quindi restano non compressi)
+    for f in ('bollettino_widget', 'bollettino_bot', 'bollettino_utenti'):
+        try:
+            data = get(ARPAV_BOLL + f + '.xml')
+            if f == 'bollettino_utenti':
+                os.makedirs(base, exist_ok=True)
+                with open(os.path.join(base, f + '.xml.gz'), 'wb') as fh, gzip.GzipFile(fileobj=fh, mode='wb', mtime=0) as g:
+                    g.write(data)
+            else:
+                write_bytes(os.path.join(base, f + '.xml'), data)
+            meta[f] = True
+        except Exception as e:
+            print(f'  ! {f}: {e}', file=sys.stderr)
+    write_json(os.path.join(base, 'meta.json'), meta)
+    print(f'  previsione "{momento}" per {day}: punti {[p["stazione"] for p in meta["punti"]]}')
+
+
+# ---------------------------------------------------------------- main
+def fascia_corrente(now_local):
+    h = now_local.hour
+    return 20 if h >= 20 else 16 if h >= 16 else 12 if h >= 12 else 9 if h >= 9 else None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--out', default='dati')
+    ap.add_argument('--fascia', type=int, choices=[9, 12, 16, 20], help='forza una fascia (default: dall’ora attuale)')
+    ap.add_argument('--forza', action='store_true', help='esegui anche se la fascia è già stata fatta oggi')
+    ap.add_argument('--stazioni', help='id ARPAV dei punti per cui archiviare le previsioni (default: tools/punti.json)')
+    ap.add_argument('--segnala', help='file da creare se è stata eseguita una fascia (per la GitHub Action)')
+    a = ap.parse_args()
+
+    now = dt.datetime.now(UTC)
+    loc = now.astimezone(ROME)
+    fascia = a.fascia or fascia_corrente(loc)
+    if fascia is None:
+        print('nessuna fascia prima delle 9: niente da fare'); return
+    oggi = loc.strftime('%Y-%m-%d')
+    stato_p = os.path.join(a.out, 'stato.json')
+    stato = read_json(stato_p, {})
+    fatto = stato.get(oggi, [])
+    if fascia in fatto and not a.forza:
+        print(f'fascia {fascia} già eseguita oggi ({oggi})'); return
+    if a.stazioni:
+        punti = [int(x) for x in a.stazioni.split(',') if x.strip()]
+    else:
+        punti = read_json(os.path.join(HERE, 'punti.json'), {}).get('stazioni', [234])
+
+    print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}')
+    if fascia == 20:
+        # niente stazioni alle 20: serve solo l'anagrafica (già pubblicata) per le coordinate dei punti
+        anag = read_json(os.path.join(a.out, 'obs', 'stazioni.json'), {}).get('stazioni', [])
+        stazioni = {s['id']: s for s in anag} or {s['id']: s for s in parse_stazioni(get(ARPAV_STAZ + 'stazioni.xml'))}
+        domani = (loc + dt.timedelta(days=1)).strftime('%Y-%m-%d')
+        archivia_previsione(a.out, 'sera', domani, stazioni, punti, now)
+    else:
+        stazioni = raccogli_osservazioni(a.out, now)
+        if fascia == 9:
+            archivia_previsione(a.out, 'mattina', oggi, stazioni, punti, now)
+
+    stato[oggi] = sorted(set(fatto) | {fascia})
+    stato = {k: v for k, v in sorted(stato.items())[-10:]}
+    write_json(stato_p, stato)
+    if a.segnala:
+        open(a.segnala, 'w').write(f'{oggi} {fascia}\n')
+
+
+if __name__ == '__main__':
+    main()

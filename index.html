@@ -39,6 +39,7 @@
     <div id="load" class="load" role="group" aria-label="Tipo di bucato"></div>
     <div id="setup" class="setup"></div>
     <section id="hero" class="hero"><p class="muted">Caricamento…</p></section>
+    <section id="evening" class="evening" hidden></section>
     <h2 class="sec">Dettaglio giorno per giorno</h2>
     <section id="days" class="days"></section>
     <section id="arpav-text" class="arpav-text"></section>
@@ -80,16 +81,25 @@
         ≥70 ottimo, 50–69 buono, 30–49 incerto, &lt;30 asciuga in casa.
         Il giudizio dice anche cosa frena la giornata: 🌧 pioggia, 💧 aria troppo umida perché il cotone arrivi asciutto,
         ⏳ sole e vento insufficienti per quel carico. Se un carico più leggero asciugherebbe, l’app lo suggerisce.</p>
+      <h4>Verifica serale</h4>
+      <p>La sera prima del giorno migliore (dalle 17, o col pulsante nella scheda di domani) l’app controlla quanto è probabile che la
+        previsione regga fino al mattino. Rifà il calcolo per ogni scenario dell’ensemble e guarda come è cambiata la previsione
+        nelle corse precedenti. Controlla anche se i modelli concordano sulla nebbia del mattino, se la pioggia è al bordo della
+        finestra di stesa e quanto i modelli hanno sbagliato oggi alla stazione ARPAV più vicina. Se l’affidabilità è bassa lo dice
+        e propone un giorno alternativo. Il confronto tra previsioni e meteo osservato è nella
+        <a href="confronto.html">pagina dedicata</a>.</p>
     </details>
   </main>
 
   <footer class="foot small muted">
     <div id="updated"></div>
+    <div><a href="confronto.html">Previsioni a confronto con il meteo osservato</a></div>
     <div>Dati: <a href="https://www.arpa.veneto.it/dati-ambientali/open-data/dati-arpav-in-formato-xml" target="_blank" rel="noopener">ARPAV</a> (CC BY 4.0),
       <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Non è un prodotto ufficiale ARPAV.</div>
   </footer>
 
   <script src="core.js"></script>
+  <script src="shared.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
