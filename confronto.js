@@ -263,10 +263,15 @@ function renderEvolution(today, eveDay, eve, arpEve, nowDay) {
     const v = Core.verdict(eveDay);
     rows.push({ when: 'Ieri alle 20', src: `modelli${arpEve ? ' + bollettino ARPAV' : ''} di quell’ora`, score: eveDay.score, P: eveDay.P, dryAt: eveDay.dryAt, dryFrac: eveDay.dryFrac, label: v.label });
   }
-  if (h?.serale) {
-    const s = h.serale;
-    rows.push({ when: `Ieri alle ${hhmm(s.at)}`, src: `tua verifica serale · affidabilità ${s.rel}${s.pSame != null ? `, regge in ${Math.round(s.pSame * 100)} scenari su 100` : ''}`,
-      score: s.score, P: s.P, dryFrac: s.dryFrac, dryAt: null });
+  const checks = [];
+  if (h?.auto20) checks.push({ ...h.auto20, src: 'verifica automatica delle 20 (server)' });
+  for (const c of h?.serali || (h?.serale ? [h.serale] : [])) {
+    checks.push({ ...c, src: Core.nowHourFloat(new Date(c.at)) >= Core.EVENING_HOUR ? 'tua verifica serale' : 'tua verifica provvisoria (prima delle 20)' });
+  }
+  checks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  for (const c of checks) {
+    rows.push({ when: `Ieri alle ${hhmm(c.at)}`, src: `${c.src} · affidabilità ${c.rel}${c.pSame != null ? `, regge in ${Math.round(c.pSame * 100)} scenari su 100` : ''}`,
+      score: c.score, P: c.P ?? null, dryFrac: c.dryFrac ?? null, dryAt: null });
   }
   for (const s of h?.snaps || []) {
     const sameDay = Core.todayYMD(new Date(s.at)) === today;
@@ -286,14 +291,14 @@ function renderEvolution(today, eveDay, eve, arpEve, nowDay) {
 function renderHistory() {
   const box = $('#history');
   const all = hist.all();
-  const dates = Object.keys(all).filter(d => all[d].serale || all[d].esito).sort().reverse();
+  const dates = Object.keys(all).filter(d => all[d].serale || all[d].auto20 || all[d].esito).sort().reverse();
   box.hidden = false;
   box.replaceChildren(el('h2', {}, 'Verifiche serali e com’è andata'));
   if (!dates.length) {
     box.append(el('p', { class: 'muted' }, 'Ancora vuoto. Ogni sera in cui domani è il giorno migliore, l’app salva la verifica; qui la vedrai accanto all’asciugatura calcolata col meteo osservato.'));
   } else {
     const rows = dates.map(d => {
-      const s = all[d].serale, e = all[d].esito;
+      const s = all[d].auto20 || all[d].serale, e = all[d].esito;
       const morning = (all[d].snaps || []).find(x => x.d === 0 && new Date(x.at).getHours() < 11);
       return el('tr', {}, el('td', {}, dateShort(d)),
         el('td', {}, s ? `${s.score} · ${s.rel}` : '–'),
@@ -321,7 +326,7 @@ let placesOpen = false;
 function renderPlaces(obs) {
   const box = $('#places');
   let list = places.get();
-  if (!list) { list = [{ nome: loc.name.replace(/^La mia posizione.*/, 'Casa'), lat: loc.lat, lon: loc.lon }]; places.set(list); }
+  if (!list) { list = [{ nome: loc.name.replace(/^La mia posizione.*/, 'Casa'), lat: loc.lat, lon: loc.lon, carico: loadType, setup: { ...setup } }]; places.set(list); }
   const archived = obs?.localita || [];
   const isArchived = p => !!nearestArchived(archived, p.lat, p.lon);
   const same = p => Math.abs(p.lat - view.lat) < 1e-4 && Math.abs(p.lon - view.lon) < 1e-4;
@@ -347,7 +352,7 @@ function renderPlaces(obs) {
       timer = setTimeout(async () => {
         try {
           const r = await getJSON(`${OM_GEO}?${new URLSearchParams({ name: q, count: 6, language: 'it', countryCode: 'IT' })}`);
-          res.replaceChildren(...(r.results || []).map(g => el('li', {}, el('button', { type: 'button', onclick: () => push({ nome: g.name, lat: g.latitude, lon: g.longitude }) },
+          res.replaceChildren(...(r.results || []).map(g => el('li', {}, el('button', { type: 'button', onclick: () => push({ nome: g.name, lat: g.latitude, lon: g.longitude, carico: loadType, setup: { ...setup } }) },
             g.name, el('span', { class: 'muted' }, ` ${[g.admin2, g.admin1].filter(Boolean).join(', ')}`)))));
         } catch { res.replaceChildren(el('li', { class: 'muted' }, 'Ricerca non riuscita')); }
       }, 300);
@@ -355,7 +360,7 @@ function renderPlaces(obs) {
     const inList = list.some(p => Math.abs(p.lat - loc.lat) < 1e-3 && Math.abs(p.lon - loc.lon) < 1e-3);
     add.append(...kids(input, res, inList ? null : el('button', { type: 'button', class: 'linkish', onclick: () => {
       const nome = (prompt('Nome per questa località', loc.name.startsWith('La mia posizione') ? 'Casa' : loc.name) || '').trim();
-      if (nome) push({ nome: nome.slice(0, 40), lat: loc.lat, lon: loc.lon });
+      if (nome) push({ nome: nome.slice(0, 40), lat: loc.lat, lon: loc.lon, carico: loadType, setup: { ...setup } });
     } }, `＋ Aggiungi la posizione dell’app (${loc.name})`)));
   } else {
     add.append(el('p', { class: 'muted small' }, `Al massimo ${MAX_PLACES} località: togline una per aggiungerne un’altra.`));

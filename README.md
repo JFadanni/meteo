@@ -84,7 +84,14 @@ From 17:00, when tomorrow is the best day, the app checks how likely the verdict
 5. **Today's errors at the station:** temperature bias ≥ 2.5°, humidity bias ≥ 10 points, or unforecast rain ≥ 1 mm.
 6. **Other signals:** ARPAV reliability *discreta* or worse, a large model spread, or a score within 4 points of a band edge.
 
-When reliability is low, the app says so and suggests the best alternative day. The check is saved on the phone. The next morning, today's card shows whether it held, and the comparison page sets it against the observed outcome.
+When reliability is low, the app says so and suggests the best alternative day.
+
+**From 20:00 the check always runs for tomorrow.** A check made earlier in the evening is provisional. After 20:00, when the 12 UTC runs are out, the app redoes it automatically and shows what changed. If the app is open at 20:00 it reloads by itself (again at 20:20), and it also reloads when brought back to the foreground with data from before 20:00 or older than 30 minutes. All the app's checks are kept on the phone (`serali`). The reference check is the latest one made after 20:00.
+
+**Server check at 20:00.** The 20:00 slot of the data job runs `tools/verifica_serale.js` (Node, with the same `core.js`) on the forecast it has just archived. It covers every locality, with the load and setup set for it, and runs even if the app is never opened.
+- The full result goes to the archive (`sera/verifica_<locality>.json`).
+- A summary goes to the public branch (`verifica/<day>.json`, last 7 days), and the app shows it next to its own check.
+- The next morning, today's card compares the current forecast with the 20:00 check (the server's one, or else the app's), and the comparison page lists all of them.
 
 ### Data job and archive (for calibration)
 `tools/archivia.py` uses only the Python standard library. A GitHub Action (`.github/workflows/dati.yml`) runs it in four time slots (Italian time), each at most once a day:
@@ -105,7 +112,7 @@ Without the secret, the whole archive stays in the public branch, as before. On 
 
 **Archive layout** (in the private repository):
 - `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: the day's hourly observations.
-- `archivio/AAAA/AAAA-MM-GG/sera/`: the forecast **for** that day, issued at 20:00 the day before.
+- `archivio/AAAA/AAAA-MM-GG/sera/`: the forecast **for** that day, issued at 20:00 the day before, and the automatic evening check (`verifica_<locality>.json`).
 - `archivio/AAAA/AAAA-MM-GG/mattina/`: the forecast for that day, issued at 09:00 the same day.
 
 A day's folder therefore holds everything needed to compare forecast and outcome. Read the files with `json.load(gzip.open(path))`. Observations for a day are complete only after the next day's 09:00 run, because ARPAV publishes the last ~60 hours.
@@ -126,9 +133,10 @@ A day's folder therefore holds everything needed to compare forecast and outcome
 | `core.js` | All meteorology and scoring: sources and weights, drying physics, blending, comparison with observations, evening check (pure functions, no DOM) |
 | `test/core.test.js` | Drying-physics tests: `node test/core.test.js` |
 | `test/verifica.test.js` | Comparison and evening-check tests: `node test/verifica.test.js` |
+| `test/verifica_serale.test.js` | Server evening-check helpers (ARPAV XML parsing): `node test/verifica_serale.test.js` |
 | `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
 | `app.js` | Main page UI and the evening check card |
 | `confronto.html`, `confronto.js` | Forecast vs observed page |
-| `tools/archivia.py`, `tools/localita.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
+| `tools/archivia.py`, `tools/verifica_serale.js`, `tools/localita.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
 | `index.html`, `style.css` | Page (mobile-first, light and dark mode) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell |

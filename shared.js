@@ -287,7 +287,8 @@ const places = {
   get() { const v = store.get(LS_PLACES); return Array.isArray(v) ? v.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)).slice(0, MAX_PLACES) : null; },
   set(list) { store.set(LS_PLACES, list.slice(0, MAX_PLACES)); },
   config(list) {
-    return JSON.stringify({ localita: list.map(p => ({ nome: p.nome, lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100 })) }, null, 2);
+    return JSON.stringify({ localita: list.map(p => ({ nome: p.nome, lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100,
+      carico: p.carico || loadType, setup: p.setup || setup })) }, null, 2);
   },
 };
 const CONFIG_EDIT_URL = 'https://github.com/JFadanni/meteo/edit/main/tools/localita.json';
@@ -321,5 +322,26 @@ const hist = {
     this.save(h);
   },
   set(date, key, value) { const h = this.all(); (h[date] ||= { snaps: [] })[key] = value; this.save(h); },
+  // Evening checks made by the app for `date`: all kept in `serali` (one per 30 min); `serale` is the reference one,
+  // i.e. the latest made from 20:00 on (after the 12 UTC runs), or else simply the latest.
+  addCheck(date, check) {
+    const h = this.all(), e = (h[date] ||= { snaps: [] });
+    const list = e.serali || (e.serale ? [e.serale] : []);
+    const last = list[list.length - 1];
+    if (last && Date.parse(check.at) - Date.parse(last.at) < 30 * 60e3 && isAfter20(last.at) === isAfter20(check.at)) list[list.length - 1] = check;
+    else list.push(check);
+    e.serali = list.slice(-8);
+    e.serale = [...e.serali].reverse().find(c => isAfter20(c.at)) || e.serali[e.serali.length - 1];
+    this.save(h);
+    return e;
+  },
 };
 const round2 = x => (x == null ? null : Math.round(x * 100) / 100);
+const isAfter20 = iso => Core.nowHourFloat(new Date(iso)) >= Core.EVENING_HOUR;
+
+// Evening check computed on the server at 20:00 (tools/verifica_serale.js), for the archived locality near here.
+async function fetchVerifica20(date, { lat, lon }) {
+  const v = await getDati(`verifica/${date}.json`);
+  const e = nearestArchived(v.localita, lat, lon);
+  return e && e.score != null ? { ...e, emessa: v.emessa, giorno: v.giorno } : null;
+}
