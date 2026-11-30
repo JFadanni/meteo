@@ -5,6 +5,13 @@
 # Il cron di GitHub è in UTC e non conosce l'ora legale: ogni fascia italiana (9, 12, 16, 20) ha due orari UTC,
 # e tools/archivia.py esegue ciascuna fascia una sola volta al giorno (stato.json). I cron partono solo dal ramo
 # principale del repository.
+#
+# Protezioni dell'archivio:
+# - il ramo dati si ricrea vuoto solo se non esiste davvero; se esiste ma non si riesce a scaricarlo, il job si ferma;
+# - prima di pubblicare si controlla che nessun file dell'archivio sia sparito;
+# - la pubblicazione fallisce se nel frattempo il ramo è cambiato (--force-with-lease);
+# - a ogni esecuzione il workflow si riabilita da solo via API, così GitHub non lo sospende dopo 60 giorni
+#   senza attività nel repository (lo stesso metodo di keepalive-workflow).
 name: Dati ARPAV e archivio previsioni
 
 on:
@@ -18,6 +25,7 @@ on:
 
 permissions:
   contents: write
+  actions: write        # solo per riabilitare il workflow (keepalive)
 
 concurrency:
   group: dati
@@ -34,11 +42,30 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git clone -q --depth 1 --branch dati "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati; then
+          URL="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # ls-remote --exit-code: 0 = il ramo esiste, 2 = non esiste, altro = errore (rete, permessi)
+          set +e
+          OUT=$(git ls-remote --exit-code --heads "$URL" dati)
+          RC=$?
+          HEAD=$(printf '%s' "$OUT" | cut -f1)
+          set -e
+          if [ $RC -eq 0 ]; then
+            for i in 1 2 3; do
+              git clone -q --depth 1 --branch dati "$URL" dati && break
+              rm -rf dati; sleep $((i * 10))
+            done
+            if [ ! -d dati/.git ]; then echo "::error::Il ramo dati esiste ma non si riesce a scaricarlo: mi fermo per non perdere l'archivio."; exit 1; fi
+            if [ "$(git -C dati rev-parse HEAD)" != "$HEAD" ]; then echo "::error::Il ramo dati è cambiato durante il download."; exit 1; fi
             rm -rf dati/.git
-          else
+          elif [ $RC -eq 2 ]; then
+            echo "Il ramo dati non esiste ancora: lo creo."
             mkdir -p dati
+          else
+            echo "::error::Impossibile contattare il repository (codice $RC): mi fermo."; exit 1
           fi
+          echo "DATI_HEAD=$HEAD" >> "$GITHUB_ENV"
+          find dati -type f -path 'dati/archivio/*' | sort > /tmp/prima.txt
+          echo "File in archivio prima: $(wc -l < /tmp/prima.txt)"
 
       - name: Scarica osservazioni e previsioni
         env:
@@ -57,9 +84,29 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # nessun file dell'archivio deve essere sparito
+          find dati -type f -path 'dati/archivio/*' | sort > /tmp/dopo.txt
+          MANCANTI=$(comm -23 /tmp/prima.txt /tmp/dopo.txt | wc -l)
+          echo "File in archivio dopo: $(wc -l < /tmp/dopo.txt), spariti: $MANCANTI"
+          if [ "$MANCANTI" -ne 0 ]; then
+            comm -23 /tmp/prima.txt /tmp/dopo.txt | head -20
+            echo "::error::Spariti $MANCANTI file dall'archivio: non pubblico."; exit 1
+          fi
           cd dati
           git init -q -b dati
           git add -A
           git -c user.name='bucato-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Dati ARPAV e previsioni $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati
+          # sovrascrive il ramo solo se è ancora quello scaricato all'inizio (vuoto = non deve esistere)
+          git push -q --force-with-lease="dati:${DATI_HEAD}" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati
+
+      - name: Tieni attivo il workflow
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # GitHub sospende i workflow programmati dopo 60 giorni senza attività nel repository;
+          # riabilitarlo via API azzera il conteggio. Un errore qui non deve far fallire il job.
+          curl -sS -o /dev/null -w "keepalive: HTTP %{http_code}\n" -X PUT \
+            -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/dati.yml/enable" || true
