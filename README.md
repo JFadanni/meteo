@@ -87,7 +87,7 @@ From 17:00, when tomorrow is the best day, the app checks how likely the verdict
 When reliability is low, the app says so and suggests the best alternative day. The check is saved on the phone. The next morning, today's card shows whether it held, and the comparison page sets it against the observed outcome.
 
 ### Data job and archive (for calibration)
-`tools/archivia.py` uses only the Python standard library. It runs as a GitHub Action (`.github/workflows/dati.yml`) and publishes to the `dati` branch, which the app reads from `raw.githubusercontent.com`. The branch holds a single commit that is overwritten on each run: the archive lives in the files, not in the git history. The job runs in four time slots (Italian time), each at most once a day:
+`tools/archivia.py` uses only the Python standard library. A GitHub Action (`.github/workflows/dati.yml`) runs it in four time slots (Italian time), each at most once a day:
 
 | Slot | What it does |
 |---|---|
@@ -95,17 +95,30 @@ When reliability is low, the app says so and suggests the best alternative day. 
 | 12, 16 | ARPAV observations |
 | 20 | Evening forecast for tomorrow (no station download) |
 
-The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs and the ARPAV bulletin. The 20:00 slot also records which model runs were available.
+The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs, the ARPAV bulletin and the model runs that were available.
 
-The archive covers up to **5 localities of interest**, not the whole sensor network. Set them up on the comparison page (*Località archiviate*): the page copies the configuration, which you paste either into `tools/localita.json` or into the repository variable `BUCATO_LOCALITA`. The variable keeps the coordinates out of the public repository. For each locality, the job picks the stations with the same rule as the app: the nearest station with temperature and humidity, plus sun and wind from another station within 30 km if needed. It downloads only those stations.
+**Where the data go**
+- **Private repository** `JFadanni/meteo-archivio` (branch `main`, normal commits): the complete archive. Only the owner can see it. The job writes to it with an SSH deploy key that grants write access to that repository only, stored in the secret `ARCHIVIO_SSH_KEY`. `vars.ARCHIVIO_REPO` can point to another repository. Work on it locally with `git clone git@github.com:JFadanni/meteo-archivio.git` and then `git pull`.
+- **Public branch `dati`** of this repository (a single commit, overwritten on each run): only what the app reads. That is the recent observations of the stations in use (`obs/`) and the evening ARPAV bulletins from two days ago to tomorrow, all of it public ARPAV data.
 
-Each day it keeps:
-- the hourly observations of those stations;
-- at each locality, the 20:00 forecast from the evening before and the 09:00 forecast.
+Without the secret, the whole archive stays in the public branch, as before. On the first run with the secret, it moves to the private repository and is removed from the public branch.
 
-Published files show localities only by name, station and a position rounded to about 5 km. Comparing the two forecasts with the observations is what the calibration of the model weights, the drying constants and the evening check needs. The app shows observations for any location within 10 km of an archived locality.
+**Archive layout** (in the private repository):
+- `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: the day's hourly observations.
+- `archivio/AAAA/AAAA-MM-GG/sera/`: the forecast **for** that day, issued at 20:00 the day before.
+- `archivio/AAAA/AAAA-MM-GG/mattina/`: the forecast for that day, issued at 09:00 the same day.
 
-Run it locally with `python3 tools/archivia.py --out dati --fascia 9 --forza`, then serve the folder (`python3 -m http.server`): the app reads `dati/` from the same origin first. GitHub runs scheduled workflows only from the default branch, so the job starts once the workflow is on `main`. It can also be started by hand from the Actions tab.
+A day's folder therefore holds everything needed to compare forecast and outcome. Read the files with `json.load(gzip.open(path))`. Observations for a day are complete only after the next day's 09:00 run, because ARPAV publishes the last ~60 hours.
+
+**Safeguards**
+- A branch or repository is created from scratch only if it really doesn't exist. If it exists but can't be downloaded, the job stops.
+- No file may disappear from the archive. A file can leave the public branch only once it is in the private repository.
+- The private repository is saved before the public branch. The public branch is overwritten with `--force-with-lease`.
+- Each run re-enables the workflow through the API, so GitHub doesn't suspend it after 60 days without repository activity.
+
+**Localities.** The archive covers up to **5 localities of interest**, not the whole sensor network. Set them up on the comparison page (*Località archiviate*): the page copies the configuration, which you paste either into `tools/localita.json` or into the repository variable `BUCATO_LOCALITA`. The variable keeps the coordinates out of the public repository. For each locality, the job picks the stations with the same rule as the app: the nearest station with temperature and humidity, plus sun and wind from another station within 30 km if needed. It downloads only those stations. The public branch shows localities only by name, station and a position rounded to about 5 km. The app shows observations for any location within 10 km of an archived locality.
+
+**Local run:** `python3 tools/archivia.py --out dati [--privato ARCHIVE_FOLDER] --fascia 9 --forza`, then serve the app folder (`python3 -m http.server`). The app reads `dati/` from the same origin first. GitHub runs scheduled workflows only from the default branch.
 
 ## Files
 | File | Purpose |

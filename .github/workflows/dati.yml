@@ -1,17 +1,23 @@
 # Raccoglie le osservazioni delle stazioni ARPAV e archivia le previsioni per il confronto e la taratura.
-# Pubblica il risultato nel ramo `dati` (un solo commit, sovrascritto ogni volta: l'archivio è nei file, non nella storia).
-# L'app lo legge da https://raw.githubusercontent.com/<owner>/<repo>/dati/…
+#
+# Dove finiscono i dati:
+# - archivio completo → repository PRIVATO (default <owner>/<repo>-archivio, ramo main), se è configurata la deploy key
+#   nel secret ARCHIVIO_SSH_KEY. Commit normali: la storia resta, e non si sovrascrive mai niente.
+# - ramo pubblico `dati` di questo repository → solo ciò che legge l'app: osservazioni recenti delle stazioni (obs/) e
+#   bollettini ARPAV della sera degli ultimi giorni. Un solo commit, sovrascritto a ogni giro.
+# Senza la deploy key l'archivio completo resta nel ramo pubblico `dati` (comportamento precedente); al primo giro
+# con la chiave viene trasferito nel repository privato e tolto da quello pubblico.
 #
 # Il cron di GitHub è in UTC e non conosce l'ora legale: ogni fascia italiana (9, 12, 16, 20) ha due orari UTC,
 # e tools/archivia.py esegue ciascuna fascia una sola volta al giorno (stato.json). I cron partono solo dal ramo
 # principale del repository.
 #
-# Protezioni dell'archivio:
-# - il ramo dati si ricrea vuoto solo se non esiste davvero; se esiste ma non si riesce a scaricarlo, il job si ferma;
-# - prima di pubblicare si controlla che nessun file dell'archivio sia sparito;
-# - la pubblicazione fallisce se nel frattempo il ramo è cambiato (--force-with-lease);
-# - a ogni esecuzione il workflow si riabilita da solo via API, così GitHub non lo sospende dopo 60 giorni
-#   senza attività nel repository (lo stesso metodo di keepalive-workflow).
+# Protezioni:
+# - un ramo si crea da zero solo se non esiste davvero; se esiste ma non si riesce a scaricarlo il job si ferma;
+# - nessun file può sparire dall'archivio (dal pubblico solo se è già nel privato);
+# - prima si salva il privato, poi il pubblico; il ramo pubblico si sovrascrive con --force-with-lease;
+# - a ogni giro il workflow si riabilita via API, così GitHub non lo sospende dopo 60 giorni senza attività
+#   nel repository (lo stesso metodo di keepalive-workflow).
 name: Dati ARPAV e archivio previsioni
 
 on:
@@ -31,6 +37,10 @@ concurrency:
   group: dati
   cancel-in-progress: false
 
+env:
+  ARCHIVIO_REPO: ${{ vars.ARCHIVIO_REPO || format('{0}-archivio', github.repository) }}
+  PRIVATO: ${{ secrets.ARCHIVIO_SSH_KEY != '' }}
+
 jobs:
   archivia:
     runs-on: ubuntu-latest
@@ -38,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Recupera il ramo dati
+      - name: Recupera il ramo pubblico dati
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -47,8 +57,8 @@ jobs:
           set +e
           OUT=$(git ls-remote --exit-code --heads "$URL" dati)
           RC=$?
-          HEAD=$(printf '%s' "$OUT" | cut -f1)
           set -e
+          HEAD=$(printf '%s' "$OUT" | cut -f1)
           if [ $RC -eq 0 ]; then
             for i in 1 2 3; do
               git clone -q --depth 1 --branch dati "$URL" dati && break
@@ -64,8 +74,41 @@ jobs:
             echo "::error::Impossibile contattare il repository (codice $RC): mi fermo."; exit 1
           fi
           echo "DATI_HEAD=$HEAD" >> "$GITHUB_ENV"
-          find dati -type f -path 'dati/archivio/*' | sort > /tmp/prima.txt
-          echo "File in archivio prima: $(wc -l < /tmp/prima.txt)"
+          (cd dati && find archivio -type f 2>/dev/null | sort) > /tmp/pub_prima.txt
+          echo "File nell'archivio pubblico prima: $(wc -l < /tmp/pub_prima.txt)"
+
+      - name: Recupera l'archivio privato
+        if: env.PRIVATO == 'true'
+        env:
+          CHIAVE: ${{ secrets.ARCHIVIO_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$CHIAVE" > ~/.ssh/archivio && chmod 600 ~/.ssh/archivio
+          # chiavi pubbliche ufficiali di github.com, dall'API meta
+          curl -fsS https://api.github.com/meta | python3 -c "import json,sys; print('\n'.join('github.com ' + k for k in json.load(sys.stdin)['ssh_keys']))" > ~/.ssh/known_hosts
+          SSHCMD="ssh -i $HOME/.ssh/archivio -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          echo "GIT_SSH_COMMAND=$SSHCMD" >> "$GITHUB_ENV"
+          export GIT_SSH_COMMAND="$SSHCMD"
+          URL="git@github.com:${ARCHIVIO_REPO}.git"
+          set +e
+          OUT=$(git ls-remote --exit-code --heads "$URL" main)
+          RC=$?
+          set -e
+          if [ $RC -eq 0 ]; then
+            for i in 1 2 3; do
+              git clone -q "$URL" privato && break
+              rm -rf privato; sleep $((i * 10))
+            done
+            if [ ! -d privato/.git ]; then echo "::error::L'archivio privato esiste ma non si riesce a scaricarlo: mi fermo."; exit 1; fi
+          elif [ $RC -eq 2 ]; then
+            echo "Il repository privato è vuoto: primo salvataggio."
+            git init -q -b main privato
+            git -C privato remote add origin "$URL"
+          else
+            echo "::error::Non riesco ad accedere a ${ARCHIVIO_REPO} (codice $RC). Controlla che il repository esista e che la deploy key abbia il permesso di scrittura."; exit 1
+          fi
+          (cd privato && find archivio -type f 2>/dev/null | sort) > /tmp/priv_prima.txt
+          echo "File nell'archivio privato prima: $(wc -l < /tmp/priv_prima.txt)"
 
       - name: Scarica osservazioni e previsioni
         env:
@@ -76,29 +119,58 @@ jobs:
         run: |
           python3 --version
           ARGS="--out dati --segnala .eseguito"
+          if [ "$PRIVATO" = "true" ]; then ARGS="$ARGS --privato privato"; else echo "::warning::Secret ARCHIVIO_SSH_KEY assente: l'archivio resta nel ramo pubblico dati."; fi
           if [ -n "$FASCIA" ]; then ARGS="$ARGS --fascia $FASCIA --forza"; fi
           python3 tools/archivia.py $ARGS
 
-      - name: Pubblica nel ramo dati
+      - name: Controlla che non sia sparito niente
+        if: hashFiles('.eseguito') != ''
+        run: |
+          (cd dati && find archivio -type f 2>/dev/null | sort) > /tmp/pub_dopo.txt
+          ERR=0
+          if [ "$PRIVATO" = "true" ]; then
+            (cd privato && find archivio -type f 2>/dev/null | sort) > /tmp/priv_dopo.txt
+            # privato: non deve mancare nulla di ciò che c'era
+            N=$(comm -23 /tmp/priv_prima.txt /tmp/priv_dopo.txt | wc -l)
+            echo "Archivio privato: $(wc -l < /tmp/priv_dopo.txt) file, spariti $N"
+            [ "$N" -eq 0 ] || { comm -23 /tmp/priv_prima.txt /tmp/priv_dopo.txt | head; ERR=1; }
+            # pubblico: può togliere solo file che ora sono nel privato
+            N=$(comm -23 /tmp/pub_prima.txt /tmp/pub_dopo.txt | comm -23 - /tmp/priv_dopo.txt | wc -l)
+            echo "Archivio pubblico: $(wc -l < /tmp/pub_dopo.txt) file, tolti senza copia nel privato: $N"
+            [ "$N" -eq 0 ] || ERR=1
+          else
+            N=$(comm -23 /tmp/pub_prima.txt /tmp/pub_dopo.txt | wc -l)
+            echo "Archivio pubblico: $(wc -l < /tmp/pub_dopo.txt) file, spariti $N"
+            [ "$N" -eq 0 ] || ERR=1
+          fi
+          if [ $ERR -ne 0 ]; then echo "::error::Sarebbero spariti file dall'archivio: non pubblico niente."; exit 1; fi
+
+      - name: Salva l'archivio privato
+        if: hashFiles('.eseguito') != '' && env.PRIVATO == 'true'
+        run: |
+          cd privato
+          git add -A
+          if git diff --cached --quiet; then echo "Niente di nuovo nell'archivio privato."; exit 0; fi
+          git -c user.name='bucato-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Archivio $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; sleep $((i * 10)); done
+          echo "::error::Push dell'archivio privato non riuscito: non pubblico il ramo dati (il giro verrà ripetuto)."; exit 1
+
+      - name: Pubblica il ramo dati
         if: hashFiles('.eseguito') != ''
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # nessun file dell'archivio deve essere sparito
-          find dati -type f -path 'dati/archivio/*' | sort > /tmp/dopo.txt
-          MANCANTI=$(comm -23 /tmp/prima.txt /tmp/dopo.txt | wc -l)
-          echo "File in archivio dopo: $(wc -l < /tmp/dopo.txt), spariti: $MANCANTI"
-          if [ "$MANCANTI" -ne 0 ]; then
-            comm -23 /tmp/prima.txt /tmp/dopo.txt | head -20
-            echo "::error::Spariti $MANCANTI file dall'archivio: non pubblico."; exit 1
-          fi
+          URL="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           cd dati
           git init -q -b dati
+          # il lease confronta con il commit scaricato all'inizio: serve averlo anche qui
+          if [ -n "$DATI_HEAD" ]; then git fetch -q --depth 1 "$URL" "$DATI_HEAD"; fi
           git add -A
           git -c user.name='bucato-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Dati ARPAV e previsioni $(date -u +%Y-%m-%dT%H:%MZ)"
+            commit -q -m "Dati ARPAV per l'app $(date -u +%Y-%m-%dT%H:%MZ)"
           # sovrascrive il ramo solo se è ancora quello scaricato all'inizio (vuoto = non deve esistere)
-          git push -q --force-with-lease="dati:${DATI_HEAD}" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dati
+          git push -q --force-with-lease="dati:${DATI_HEAD}" "$URL" dati
 
       - name: Tieni attivo il workflow
         if: always()
@@ -110,3 +182,7 @@ jobs:
           curl -sS -o /dev/null -w "keepalive: HTTP %{http_code}\n" -X PUT \
             -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/dati.yml/enable" || true
+
+      - name: Cancella la chiave
+        if: always()
+        run: rm -f ~/.ssh/archivio
