@@ -4,7 +4,8 @@
 # - archivio completo → repository PRIVATO (default <owner>/<repo>-archivio, ramo main), se è configurata la deploy key
 #   nel secret ARCHIVIO_SSH_KEY. Commit normali: la storia resta, e non si sovrascrive mai niente.
 # - ramo pubblico `dati` di questo repository → solo ciò che legge l'app: osservazioni recenti delle stazioni (obs/) e
-#   bollettini ARPAV della sera degli ultimi giorni. Un solo commit, sovrascritto a ogni giro.
+#   bollettini ARPAV della sera degli ultimi giorni, riassunto della verifica serale delle 20 (verifica/).
+#   Un solo commit, sovrascritto a ogni giro.
 # Senza la deploy key l'archivio completo resta nel ramo pubblico `dati` (comportamento precedente); al primo giro
 # con la chiave viene trasferito nel repository privato e tolto da quello pubblico.
 #
@@ -122,6 +123,18 @@ jobs:
           if [ "$PRIVATO" = "true" ]; then ARGS="$ARGS --privato privato"; else echo "::warning::Secret ARCHIVIO_SSH_KEY assente: l'archivio resta nel ramo pubblico dati."; fi
           if [ -n "$FASCIA" ]; then ARGS="$ARGS --fascia $FASCIA --forza"; fi
           python3 tools/archivia.py $ARGS
+
+      - name: Verifica serale automatica (fascia delle 20)
+        if: hashFiles('.eseguito') != ''
+        continue-on-error: true      # un errore qui non deve impedire di salvare la previsione appena archiviata
+        run: |
+          if grep -qE ' 20$' .eseguito; then
+            node --version
+            ROOT=dati; if [ "$PRIVATO" = "true" ]; then ROOT=privato; fi
+            node tools/verifica_serale.js --archivio "$ROOT" --pubblico dati
+          else
+            echo "Non è la fascia delle 20: niente verifica serale."
+          fi
 
       - name: Controlla che non sia sparito niente
         if: hashFiles('.eseguito') != ''

@@ -264,7 +264,11 @@ def leggi_localita(path):
         sl = slug(x.get('nome') or f'{lat},{lon}')
         while sl in seen: sl += '-2'
         seen.add(sl)
-        out.append({'slug': sl, 'nome': (x.get('nome') or sl)[:40], 'lat': lat, 'lon': lon})
+        l = {'slug': sl, 'nome': (x.get('nome') or sl)[:40], 'lat': lat, 'lon': lon}
+        # facoltativi, per la verifica serale automatica: tipo di carico e come si stende (vedi Core.DEFAULT_SETUP)
+        if isinstance(x.get('carico'), str): l['carico'] = x['carico'][:20]
+        if isinstance(x.get('setup'), dict): l['setup'] = {k: v for k, v in x['setup'].items() if k in ('site', 'spacing', 'facing', 'rpm')}
+        out.append(l)
     if len(cfg.get('localita') or []) > MAX_LOCALITA:
         print(f'  ! più di {MAX_LOCALITA} località: uso le prime {MAX_LOCALITA}', file=sys.stderr)
     return out
@@ -282,7 +286,7 @@ def quote(locs):
 
 def pubblica(l):
     """Una località come compare nei file pubblici: coordinate a 0,05° (≈ 5 km), abbastanza per riconoscerla nell'app."""
-    out = {k: l.get(k) for k in ('slug', 'nome', 'z', 'stazioni') if k in l}
+    out = {k: l.get(k) for k in ('slug', 'nome', 'z', 'stazioni', 'carico', 'setup') if k in l}
     out.update({'lat': round(round(l['lat'] / 0.05) * 0.05, 2), 'lon': round(round(l['lon'] / 0.05) * 0.05, 2)})
     return out
 
@@ -443,7 +447,14 @@ def archivia_previsione(out, momento, day, localita, now, arch=None):
             write_json(os.path.join(base, f'precedenti_{sl}.json.gz'), trim(pr, day), gz=True); files['precedenti'] = True
         except Exception as e:
             print(f'  ! run precedenti {sl}: {e}', file=sys.stderr)
-        meta['localita'].append({**pubblica(l), **files})
+        try:
+            sole = get_json(OM, {**common, 'daily': 'sunrise,sunset'})
+            sole.pop('latitude', None); sole.pop('longitude', None)
+            write_json(os.path.join(base, f'sole_{sl}.json'), sole); files['sole'] = True
+        except Exception as e:
+            print(f'  ! alba/tramonto {sl}: {e}', file=sys.stderr)
+        # nell'archivio privato le coordinate restano quelle della configurazione (0,01°), servono alla verifica serale
+        meta['localita'].append({**pubblica(l), **({'lat': l['lat'], 'lon': l['lon']} if arch else {}), **files})
     # bollettino ARPAV com'era in quel momento (widget e bot li legge anche l'app, quindi restano non compressi)
     for f in ('bollettino_widget', 'bollettino_bot', 'bollettino_utenti'):
         try:
