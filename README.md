@@ -65,7 +65,7 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 
 ### Comparison page (`confronto.html`)
 For today, hour by hour, the page shows three things side by side:
-- **Observed:** the nearest ARPAV station that measures temperature and humidity. The distance counts 10 m of height difference as 1 km. If that station doesn't measure sun or wind, those come from another station within 30 km. Wind is reduced to 10 m with a log profile (z0 = 0.1 m).
+- **Observed:** for archived localities, the nearest ARPAV station that measures temperature and humidity. The distance counts 10 m of height difference as 1 km. If that station doesn't measure sun or wind, those come from another station within 30 km. Wind is reduced to 10 m with a log profile (z0 = 0.1 m).
 - **Current forecast:** the weighted multimodel mean, with the same weights as the main page.
 - **Forecast issued at 20:00 the evening before:** for each model, the latest run that was already available at 20:00. The runs come from the Open-Meteo single-runs API, with the availability lags in `Core.RUN_SCHEDULE`. The page also shows the ARPAV bulletin as archived at that time.
 
@@ -97,11 +97,13 @@ When reliability is low, the app says so and suggests the best alternative day. 
 
 The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs and the ARPAV bulletin. The 20:00 slot also records which model runs were available.
 
-Each day the archive keeps:
-- hourly observations from all ~170 ARPAV weather stations;
-- at the points listed in `tools/punti.json`, the 20:00 forecast from the evening before and the 09:00 forecast.
+The archive covers up to **5 localities of interest**, not the whole sensor network. Set them up on the comparison page (*Località archiviate*): the page copies the configuration, which you paste either into `tools/localita.json` or into the repository variable `BUCATO_LOCALITA`. The variable keeps the coordinates out of the public repository. For each locality, the job picks the stations with the same rule as the app: the nearest station with temperature and humidity, plus sun and wind from another station within 30 km if needed. It downloads only those stations.
 
-Comparing those two forecasts with the observations is what the calibration of the model weights, the drying constants and the evening check needs.
+Each day it keeps:
+- the hourly observations of those stations;
+- at each locality, the 20:00 forecast from the evening before and the 09:00 forecast.
+
+Published files show localities only by name, station and a position rounded to about 5 km. Comparing the two forecasts with the observations is what the calibration of the model weights, the drying constants and the evening check needs. The app shows observations for any location within 10 km of an archived locality.
 
 Run it locally with `python3 tools/archivia.py --out dati --fascia 9 --forza`, then serve the folder (`python3 -m http.server`): the app reads `dati/` from the same origin first. GitHub runs scheduled workflows only from the default branch, so the job starts once the workflow is on `main`. It can also be started by hand from the Actions tab.
 
@@ -114,6 +116,6 @@ Run it locally with `python3 tools/archivia.py --out dati --fascia 9 --forza`, t
 | `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
 | `app.js` | Main page UI and the evening check card |
 | `confronto.html`, `confronto.js` | Forecast vs observed page |
-| `tools/archivia.py`, `tools/punti.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
+| `tools/archivia.py`, `tools/localita.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
 | `index.html`, `style.css` | Page (mobile-first, light and dark mode) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell |

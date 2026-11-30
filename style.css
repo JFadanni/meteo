@@ -282,3 +282,19 @@ table.models { width: 100%; border-collapse: collapse; font-size: 13px; margin-t
   border: 3px solid var(--c, var(--c-na)); }
 .export { margin-top: 10px; }
 .export button { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ---------- localities of interest ---------- */
+.place-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.place-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--bg);
+  color: var(--fg); font: inherit; font-size: 14px; padding: 0; overflow: hidden; }
+button.place-chip { padding: 6px 12px; cursor: pointer; }
+.place-chip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.place-chip small { color: var(--muted); font-size: 11px; }
+.pc-go, .pc-x { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 6px 10px; }
+.pc-x { padding: 6px 10px 6px 4px; color: var(--muted); font-size: 16px; line-height: 1; }
+.places-det { margin-top: 6px; }
+.place-add { display: grid; gap: 6px; margin-top: 8px; }
+.place-add input { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 16px; }
+.linkish { justify-self: start; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.place-sync { margin-top: 8px; }
+.cfg { font-size: 12px; background: var(--bg); padding: 8px; border-radius: 8px; overflow-x: auto; }

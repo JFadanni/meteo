@@ -258,17 +258,41 @@ async function getDati(path, kind = 'json') {
   throw err;
 }
 const datiUrl = path => (datiBase || DATI_BASES[0]) + path;
-// Nearest stations for the location; elevation from the Open-Meteo response (model terrain at that point).
-async function fetchObs({ lat, lon }, elev) {
-  const list = await getDati('obs/stazioni.json');
-  const pick = Core.pickStations(list.stazioni, lat, lon, elev);
-  if (!pick) return { updated: list.aggiornato, pick: null, map: null };
-  const ids = [...new Set([pick.main, pick.sun, pick.wind].filter(Boolean).map(s => s.id))];
-  const files = Object.fromEntries(await Promise.all(ids.map(async id => [id, await getDati(`obs/${id}.json`)])));
-  const full = s => (s ? { ...s, ...files[s.id] } : null);
-  const st = { main: full(pick.main), sun: full(pick.sun), wind: full(pick.wind) };
-  return { updated: list.aggiornato, pick: st, map: Core.obsByHour(st) };
+// Station data exist only for the localities archived by tools/archivia.py (at most 5, with their stations chosen by
+// the same rule as Core.pickStations). A location within 10 km of one of them uses its stations.
+const ARCHIVE_RADIUS_KM = 10;
+function nearestArchived(locs, lat, lon) {
+  return (locs || []).map(l => ({ l, d: Core.stationDistance(l, lat, lon, null).dKm }))
+    .sort((a, b) => a.d - b.d).find(x => x.d <= ARCHIVE_RADIUS_KM)?.l || null;
 }
+async function fetchObs({ lat, lon }) {
+  const list = await getDati('obs/stazioni.json');
+  const locs = list.localita || [];
+  const near = nearestArchived(locs, lat, lon);
+  if (!near?.stazioni?.main) return { updated: list.aggiornato, localita: locs, archived: null, pick: null, map: null };
+  const byId = Object.fromEntries(list.stazioni.map(s => [s.id, s]));
+  const ids = [...new Set(Object.values(near.stazioni))].filter(id => byId[id]);
+  const files = Object.fromEntries(await Promise.all(ids.map(async id => [id, await getDati(`obs/${id}.json`)])));
+  const full = id => (id != null && files[id] ? { ...byId[id], ...files[id] } : null);
+  const st = { main: full(near.stazioni.main), sun: full(near.stazioni.sun), wind: full(near.stazioni.wind) };
+  if (!st.main) return { updated: list.aggiornato, localita: locs, archived: near, pick: null, map: null };
+  return { updated: list.aggiornato, localita: locs, archived: near, pick: st, map: Core.obsByHour(st) };
+}
+
+// Localities of interest chosen on this phone (max 5). The archive job reads them from tools/localita.json or
+// the repository variable BUCATO_LOCALITA, which the comparison page helps to fill in.
+const LS_PLACES = 'bucato.localita';
+const MAX_PLACES = 5;
+const places = {
+  get() { const v = store.get(LS_PLACES); return Array.isArray(v) ? v.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)).slice(0, MAX_PLACES) : null; },
+  set(list) { store.set(LS_PLACES, list.slice(0, MAX_PLACES)); },
+  config(list) {
+    return JSON.stringify({ localita: list.map(p => ({ nome: p.nome, lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100 })) }, null, 2);
+  },
+};
+const CONFIG_EDIT_URL = 'https://github.com/JFadanni/meteo/edit/main/tools/localita.json';
+const VARS_URL = 'https://github.com/JFadanni/meteo/settings/variables/actions';
+
 const evenArchivePath = date => `archivio/${date.slice(0, 4)}/${date}/sera/`;
 
 // ---------------- local history (this phone only; exportable for the calibration) ----------------

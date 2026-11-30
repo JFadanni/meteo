@@ -37,7 +37,7 @@ async function load() {
 let obsState = null;          // { pick, map, compare } once loaded
 async function loadObs(raw) {
   try {
-    const o = await fetchObs(loc, raw.det?.elevation);
+    const o = await fetchObs(loc);
     if (!o.pick) return;
     obsState = o;
     if (lastRender) render(...lastRender);

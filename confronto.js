@@ -11,47 +11,53 @@ const fmt = (x, nd = 0, u = '') => (x == null || !Number.isFinite(x) ? '–' : `
 const signed = (x, nd = 0, u = '') => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(nd).replace('.', ',')}${u}`);
 const hhmm = iso => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: Core.TZ });
 
+// The page shows either the app's location or one of the localities of interest.
+let view = { ...loc };
+const isAppLocation = () => Math.abs(view.lat - loc.lat) < 1e-4 && Math.abs(view.lon - loc.lon) < 1e-4;
+
 function setStatus(msg, warn = false) {
   const s = $('#status'); s.textContent = msg; s.hidden = !msg; s.classList.toggle('warn', warn);
 }
 
 async function load() {
-  $('#place').textContent = loc.name;
+  $('#place').textContent = view.name;
   setStatus('Caricamento…');
   const today = Core.todayYMD();
-  const nz = Core.nearestZone(loc.lat, loc.lon);
-  const zone = loc.zoneId ? Core.ZONES.find(z => z.id === loc.zoneId) : nz.zone;
-  const inVeneto = loc.zoneId || nz.distKm < 70;
+  const nz = Core.nearestZone(view.lat, view.lon);
+  const zone = view.zoneId ? Core.ZONES.find(z => z.id === view.zoneId) : nz.zone;
+  const inVeneto = view.zoneId || nz.distKm < 70;
 
   const [det, sun, eve, arpEve] = await Promise.allSettled([
-    fetchDeterministic(loc), fetchSun(loc), fetchEveningRuns(loc, today),
+    fetchDeterministic(view), fetchSun(view), fetchEveningRuns(view, today),
     inVeneto ? fetchArpav(zone.id, evenArchivePath(today)) : Promise.reject(new Error('fuori dal Veneto')),
   ]);
   const ok = r => (r.status === 'fulfilled' ? r.value : null);
   if (!ok(det)) return setStatus('Impossibile caricare le previsioni. Controlla la connessione e riprova.', true);
   let obs = null;
-  try { obs = await fetchObs(loc, ok(det).elevation); } catch { /* shown below */ }
+  try { obs = await fetchObs(view); } catch { /* shown below */ }
+  renderPlaces(obs);
 
   const warn = [];
   if (!ok(eve)) warn.push('previsione delle 20 di ieri non disponibile');
   if (inVeneto && !ok(arpEve)) warn.push('bollettino ARPAV delle 20 di ieri non archiviato');
-  if (!obs?.pick) warn.push(inVeneto ? 'dati delle stazioni ARPAV non disponibili' : 'fuori dal Veneto: nessuna stazione ARPAV');
+  if (!obs) warn.push('dati delle stazioni ARPAV non raggiungibili');
+  else if (!obs.pick) warn.push(inVeneto ? 'questa località non è tra quelle archiviate: aggiungila qui sotto per avere i dati osservati' : 'fuori dal Veneto: nessuna stazione ARPAV');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
 
   const detP = Core.parseDeterministic(ok(det));
   const eveP = ok(eve) ? Core.parseDeterministic(ok(eve).json) : null;
-  const cmp = Core.compareToday({ obs: obs?.map || new Map(), det: detP, evening: eveP, sun: ok(sun), lat: loc.lat, load: loadType, setup });
+  const cmp = Core.compareToday({ obs: obs?.map || new Map(), det: detP, evening: eveP, sun: ok(sun), lat: view.lat, load: loadType, setup });
 
   // the forecast for today as it stood at 20:00 yesterday, through the same scoring as the main page
   let eveDay = null;
   if (eveP) {
     const at = Core.localToUTC(Core.addDays(today, -1), Core.EVENING_HOUR);
-    eveDay = Core.analyse({ det: eveP, sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: loc.lat, now: at }).days[1];
+    eveDay = Core.analyse({ det: eveP, sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: view.lat, now: at }).days[1];
   }
-  const nowDay = Core.analyse({ det: detP, sun: ok(sun), load: loadType, setup, lat: loc.lat }).days[0];
+  const nowDay = Core.analyse({ det: detP, sun: ok(sun), load: loadType, setup, lat: view.lat }).days[0];
 
   // outcome of the day, for the history (and the calibration): observed drying and model errors
-  if (cmp.drying.obs) {
+  if (cmp.drying.obs && isAppLocation()) {             // the local history belongs to the app's own location
     hist.set(today, 'esito', { at: new Date().toISOString(), station: obs.pick.main.id, until: cmp.drying.obs.until,
       dryFrac: round2(cmp.drying.obs.dryFrac), dryAt: round2(cmp.drying.obs.dryAt), rain: round2(cmp.rain?.obs),
       biasT: round2(cmp.stats.T?.eve?.bias), biasRH: round2(cmp.stats.RH?.eve?.bias), load: loadType });
@@ -67,7 +73,7 @@ async function load() {
 // ---------------- summary ----------------
 function stationLine(label, s) {
   if (!s) return null;
-  const d = Core.stationDistance(s, loc.lat, loc.lon, null).dKm;
+  const d = Core.stationDistance(s, view.lat, view.lon, null).dKm;
   return el('li', {}, `${label}: `, el('b', {}, s.nome), ` (ARPAV, ${fmt(d, 1)} km, ${fmt(s.z, 0)} m)`);
 }
 function renderSummary(c, obs, eve) {
@@ -308,6 +314,80 @@ function exportHistory() {
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `bucato-storico-${Core.todayYMD()}.json` });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// ---------------- localities of interest (max 5) ----------------
+let placesOpen = false;
+function renderPlaces(obs) {
+  const box = $('#places');
+  let list = places.get();
+  if (!list) { list = [{ nome: loc.name.replace(/^La mia posizione.*/, 'Casa'), lat: loc.lat, lon: loc.lon }]; places.set(list); }
+  const archived = obs?.localita || [];
+  const isArchived = p => !!nearestArchived(archived, p.lat, p.lon);
+  const same = p => Math.abs(p.lat - view.lat) < 1e-4 && Math.abs(p.lon - view.lon) < 1e-4;
+  const go = p => { view = { name: p.nome ?? p.name, lat: p.lat, lon: p.lon, zoneId: p.zoneId ?? null }; load(); };
+  const appInList = list.some(p => Math.abs(p.lat - loc.lat) < 1e-3 && Math.abs(p.lon - loc.lon) < 1e-3);
+  const chips = el('div', { class: 'place-chips' },
+    appInList ? null : el('button', { type: 'button', class: `place-chip${isAppLocation() ? ' on' : ''}`, onclick: () => go({ name: loc.name, lat: loc.lat, lon: loc.lon, zoneId: loc.zoneId }) },
+      '📍 ', loc.name.length > 22 ? 'Posizione dell’app' : loc.name),
+    list.map((p, i) => el('span', { class: `place-chip${same(p) || (appInList && isAppLocation() && Math.abs(p.lat - loc.lat) < 1e-3 && Math.abs(p.lon - loc.lon) < 1e-3) ? ' on' : ''}` },
+      el('button', { type: 'button', class: 'pc-go', onclick: () => go(p) }, p.nome,
+        el('small', {}, isArchived(p) ? ' ✓ archiviata' : ' · non ancora archiviata')),
+      el('button', { type: 'button', class: 'pc-x', 'aria-label': `Togli ${p.nome}`, onclick: () => { list.splice(i, 1); places.set(list); renderPlaces(obs); } }, '×'))));
+  const add = el('div', { class: 'place-add' });
+  if (list.length < MAX_PLACES) {
+    const input = el('input', { type: 'search', placeholder: 'Aggiungi un comune (es. Treviso)', autocomplete: 'off' });
+    const res = el('ul', { class: 'results' });
+    let timer;
+    const push = p => { if (list.length >= MAX_PLACES) return; list.push(p); places.set(list); renderPlaces(obs); };
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 2) { res.replaceChildren(); return; }
+      timer = setTimeout(async () => {
+        try {
+          const r = await getJSON(`${OM_GEO}?${new URLSearchParams({ name: q, count: 6, language: 'it', countryCode: 'IT' })}`);
+          res.replaceChildren(...(r.results || []).map(g => el('li', {}, el('button', { type: 'button', onclick: () => push({ nome: g.name, lat: g.latitude, lon: g.longitude }) },
+            g.name, el('span', { class: 'muted' }, ` ${[g.admin2, g.admin1].filter(Boolean).join(', ')}`)))));
+        } catch { res.replaceChildren(el('li', { class: 'muted' }, 'Ricerca non riuscita')); }
+      }, 300);
+    });
+    const inList = list.some(p => Math.abs(p.lat - loc.lat) < 1e-3 && Math.abs(p.lon - loc.lon) < 1e-3);
+    add.append(...kids(input, res, inList ? null : el('button', { type: 'button', class: 'linkish', onclick: () => {
+      const nome = (prompt('Nome per questa località', loc.name.startsWith('La mia posizione') ? 'Casa' : loc.name) || '').trim();
+      if (nome) push({ nome: nome.slice(0, 40), lat: loc.lat, lon: loc.lon });
+    } }, `＋ Aggiungi la posizione dell’app (${loc.name})`)));
+  } else {
+    add.append(el('p', { class: 'muted small' }, `Al massimo ${MAX_PLACES} località: togline una per aggiungerne un’altra.`));
+  }
+  // what the archive job knows vs this list
+  const pending = list.filter(p => !isArchived(p));
+  const extra = archived.filter(a => !list.some(p => Core.stationDistance(a, p.lat, p.lon, null).dKm <= ARCHIVE_RADIUS_KM));
+  const cfg = places.config(list);
+  const sync = el('div', { class: 'place-sync' },
+    pending.length || extra.length
+      ? el('p', { class: 'small' }, '⚠ L’archivio automatico non ha ancora questa lista',
+        pending.length ? ` (mancano: ${pending.map(p => p.nome).join(', ')})` : '',
+        extra.length ? ` (archivia anche: ${extra.map(p => p.nome).join(', ')})` : '',
+        '. Copia la configurazione e incollala su GitHub: le nuove località entrano nell’archivio dal giro successivo (9, 12, 16 o 20).')
+      : el('p', { class: 'small muted' }, 'L’archivio automatico salva ogni giorno queste località: osservazioni delle stazioni ARPAV più vicine e previsioni delle 20 e delle 9.'),
+    el('div', { class: 'export' },
+      el('button', { type: 'button', onclick: async e => {
+        try { await navigator.clipboard.writeText(cfg); e.target.textContent = 'Copiata ✓'; }
+        catch { pre.hidden = false; }
+      } }, 'Copia configurazione'), ' ',
+      el('a', { href: CONFIG_EDIT_URL, target: '_blank', rel: 'noopener' }, 'Apri tools/localita.json'), ' · ',
+      el('a', { href: VARS_URL, target: '_blank', rel: 'noopener' }, 'oppure la variabile BUCATO_LOCALITA')),
+    el('p', { class: 'muted small' }, 'Il repository è pubblico: nel file le coordinate si vedono (arrotondate a ~1 km). ' +
+      'Nella variabile del repository (Settings → Secrets and variables → Actions → Variables, nome BUCATO_LOCALITA) restano private; ' +
+      'nei dati pubblicati compaiono solo il nome, la stazione e una posizione arrotondata a ~5 km.'));
+  const pre = el('pre', { class: 'cfg', hidden: '' }, cfg);
+  sync.append(pre);
+  const det = el('details', { class: 'places-det' }, el('summary', {}, `Località archiviate (${list.length}/${MAX_PLACES})`), add, sync);
+  det.open = placesOpen;
+  det.addEventListener('toggle', () => { placesOpen = det.open; });
+  box.hidden = false;
+  box.replaceChildren(chips, det);
 }
 
 $('#refresh').addEventListener('click', () => load());

@@ -43,6 +43,9 @@ jobs:
       - name: Scarica osservazioni e previsioni
         env:
           FASCIA: ${{ github.event.inputs.fascia }}
+          # facoltativa: le località in una variabile del repository (Settings → Secrets and variables → Actions →
+          # Variables), così le coordinate non stanno in un file pubblico; se vuota si usa tools/localita.json
+          BUCATO_LOCALITA: ${{ vars.BUCATO_LOCALITA }}
         run: |
           python3 --version
           ARGS="--out dati --segnala .eseguito"
