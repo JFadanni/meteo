@@ -295,7 +295,7 @@ def distanza(s, lat, lon, z):
     return dkm, math.hypot(dkm, dz / 10)
 
 
-def raccogli_osservazioni(out, now, localita):
+def raccogli_osservazioni(out, now, localita, arch=None):
     """Per ogni località sceglie le stazioni come fa l'app (Core.pickStations): la più vicina con temperatura e umidità
     entro 40 km (distanza efficace); sole e vento, se lì mancano, dalla più vicina che li misura entro 30 km.
     Scarica e archivia solo quelle stazioni."""
@@ -374,7 +374,7 @@ def raccogli_osservazioni(out, now, localita):
         'localita': [pubblica(l) for l in localita], 'stazioni': anag})
 
     for day, by_st in per_giorno.items():
-        path = os.path.join(out, 'archivio', day[:4], day, 'osservazioni.json.gz')
+        path = os.path.join(arch or out, 'archivio', day[:4], day, 'osservazioni.json.gz')
         old = read_json(path, {'stazioni': {}})
         keys = [(dt.datetime.strptime(day, '%Y-%m-%d') + dt.timedelta(hours=h)).strftime('%Y-%m-%dT%H:00') for h in range(1, 25)]
         for sid, hourly in by_st.items():
@@ -415,10 +415,10 @@ def corse_disponibili():
     return out
 
 
-def archivia_previsione(out, momento, day, localita, now):
+def archivia_previsione(out, momento, day, localita, now, arch=None):
     """Salva, per ogni località, previsione deterministica, ensemble e run precedenti per il giorno `day`."""
     models, ens, hv, prev = core_ids()
-    base = os.path.join(out, 'archivio', day[:4], day, momento)
+    base = os.path.join(arch or out, 'archivio', day[:4], day, momento)
     corse = corse_disponibili()
     write_json(os.path.join(out, 'obs', 'corse.json'), {'aggiornato': now.astimezone(UTC).isoformat(timespec='minutes'), 'corse': corse})
     meta = {'momento': momento, 'giorno': day, 'emessa': now.astimezone(ROME).isoformat(timespec='minutes'),
@@ -461,6 +461,71 @@ def archivia_previsione(out, momento, day, localita, now):
     print(f'  previsione "{momento}" per {day}: {[l["nome"] for l in meta["localita"]]}')
 
 
+# ---------------------------------------------------------------- archivio privato
+# Con --privato l'archivio completo sta in una cartella a parte (nella GitHub Action: un clone del repository privato).
+# Nella cartella pubblica --out restano solo le osservazioni recenti (obs/) e i bollettini ARPAV della sera degli
+# ultimi giorni, che l'app legge per il confronto: sono già dati pubblici ARPAV.
+VETRINA_FILE = ('bollettino_widget.xml', 'bollettino_bot.xml')
+LEGGIMI = '''# Archivio Bucato (privato)
+
+Scritto automaticamente dalla GitHub Action del repository dell'app (tools/archivia.py), alle 9, 12, 16 e 20 ora italiana.
+
+- `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: dati orari del giorno delle stazioni ARPAV usate dalle località
+  (ora locale, chiave = fine dell'ora; W = vento in m/s alla quota hW).
+- `archivio/AAAA/AAAA-MM-GG/sera/`: previsione PER quel giorno emessa alle 20 del giorno prima
+  (`meta.json`, `modelli_<località>.json.gz`, `ensemble_<località>.json.gz`, `precedenti_<località>.json.gz`, bollettini ARPAV).
+- `archivio/AAAA/AAAA-MM-GG/mattina/`: la stessa previsione emessa alle 9 del giorno.
+
+Lettura in Python: `json.load(gzip.open(percorso))`. Dati ARPAV e Open-Meteo con licenza CC BY 4.0.
+'''
+
+
+def _files(root):
+    for d, _, fs in os.walk(root):
+        for f in fs:
+            p = os.path.join(d, f)
+            yield os.path.relpath(p, root), p
+
+
+def trasferisci(out, privato):
+    """Prima della raccolta: porta nell'archivio privato i file che finora stavano solo in quello pubblico."""
+    import shutil
+    pub, priv = os.path.join(out, 'archivio'), os.path.join(privato, 'archivio')
+    n = 0
+    for rel, p in _files(pub):
+        dst = os.path.join(priv, rel)
+        if not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(p, dst); n += 1
+    if not os.path.exists(os.path.join(privato, 'LEGGIMI.md')):
+        os.makedirs(privato, exist_ok=True)
+        open(os.path.join(privato, 'LEGGIMI.md'), 'w', encoding='utf-8').write(LEGGIMI)
+    if n:
+        print(f'  archivio privato: trasferiti {n} file dalla cartella pubblica')
+
+
+def vetrina(out, privato, oggi):
+    """Dopo la raccolta: la cartella pubblica tiene solo i bollettini della sera da ieri l'altro a domani."""
+    import shutil
+    pub, priv = os.path.join(out, 'archivio'), os.path.join(privato, 'archivio')
+    giorno = dt.datetime.strptime(oggi, '%Y-%m-%d')
+    keep = {os.path.join(d[:4], d, 'sera', f) for d in ((giorno + dt.timedelta(days=k)).strftime('%Y-%m-%d') for k in (-2, -1, 0, 1))
+            for f in VETRINA_FILE}
+    for rel, p in list(_files(pub)):
+        if rel not in keep:
+            if not os.path.exists(os.path.join(priv, rel)):      # mai togliere qualcosa che non è nel privato
+                raise RuntimeError(f'{rel} non è nell’archivio privato: non lo tolgo da quello pubblico')
+            os.remove(p)
+    for rel in keep:
+        src = os.path.join(priv, rel)
+        if os.path.exists(src):
+            os.makedirs(os.path.dirname(os.path.join(pub, rel)), exist_ok=True)
+            shutil.copy2(src, os.path.join(pub, rel))
+    for d, _, _ in sorted(os.walk(pub), key=lambda x: -len(x[0])):  # cartelle rimaste vuote
+        if d != pub and not os.listdir(d):
+            os.rmdir(d)
+
+
 # ---------------------------------------------------------------- main
 def fascia_corrente(now_local):
     h = now_local.hour
@@ -474,6 +539,8 @@ def main():
     ap.add_argument('--forza', action='store_true', help='esegui anche se la fascia è già stata fatta oggi')
     ap.add_argument('--localita', default=os.path.join(HERE, 'localita.json'),
                     help='file JSON delle località di interesse (max 5); la variabile BUCATO_LOCALITA ha la precedenza')
+    ap.add_argument('--privato', help='cartella dell’archivio privato (es. un clone del repository privato): '
+                    'l’archivio va lì, e in --out restano solo i dati che servono all’app')
     ap.add_argument('--segnala', help='file da creare se è stata eseguita una fascia (per la GitHub Action)')
     a = ap.parse_args()
 
@@ -493,18 +560,22 @@ def main():
         print('nessuna località configurata (tools/localita.json o BUCATO_LOCALITA)', file=sys.stderr); sys.exit(1)
 
     print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}')
+    if a.privato:
+        trasferisci(a.out, a.privato)
     if fascia == 20:
         # niente stazioni alle 20: le stazioni di ogni località sono quelle scelte nell'ultima raccolta
         pub = {l['slug']: l for l in read_json(os.path.join(a.out, 'obs', 'stazioni.json'), {}).get('localita', [])}
         for l in localita:
             l.update({k: pub[l['slug']][k] for k in ('z', 'stazioni') if l['slug'] in pub})
         domani = (loc + dt.timedelta(days=1)).strftime('%Y-%m-%d')
-        archivia_previsione(a.out, 'sera', domani, localita, now)
+        archivia_previsione(a.out, 'sera', domani, localita, now, a.privato)
     else:
-        localita = raccogli_osservazioni(a.out, now, localita)
+        localita = raccogli_osservazioni(a.out, now, localita, a.privato)
         if fascia == 9:
-            archivia_previsione(a.out, 'mattina', oggi, localita, now)
+            archivia_previsione(a.out, 'mattina', oggi, localita, now, a.privato)
 
+    if a.privato:
+        vetrina(a.out, a.privato, oggi)
     stato[oggi] = sorted(set(fatto) | {fascia})
     stato = {k: v for k, v in sorted(stato.items())[-10:]}
     write_json(stato_p, stato)
