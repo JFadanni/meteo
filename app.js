@@ -27,11 +27,44 @@ async function load() {
   if (!raw.arpav && inVeneto) warn.push('bollettino ARPAV non disponibile');
   if (!raw.ens) warn.push('ensemble non disponibile');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
-  obsState = null; ensFull = null; evening.requested = false;
+  obsState = null; ensFull = null; evening.requested = false; lastLoadAt = Date.now();
   const res = render(raw, zone, inVeneto);
   hist.snapshot(res);                                   // track how the forecast for today/tomorrow evolves
   loadObs(raw);
+  loadVerifiche();
 }
+
+// Server evening checks (20:00): for tomorrow (shown in the evening) and for today (the morning reference).
+const verifiche20 = {};
+async function loadVerifiche() {
+  const today = Core.todayYMD();
+  await Promise.all([today, Core.addDays(today, 1)].map(async d => {
+    try {
+      const v = await fetchVerifica20(d, loc);
+      if (!v) return;
+      verifiche20[d] = v;
+      hist.set(d, 'auto20', { at: v.emessa, score: v.score, rel: v.rel, R: v.R, pSame: v.ens?.pSame ?? null, q10: v.ens?.q10, q90: v.ens?.q90,
+        verdetto: v.verdetto, carico: v.carico, cat: Core.category(v.score) });
+    } catch { /* not computed yet, or location not archived */ }
+  }));
+  if (lastRender) render(...lastRender);
+}
+
+// Refresh automatically: at 20:00 (the evening check is redone with the new runs), at 20:20 (the server check is out),
+// and whenever the app comes back to the foreground with data older than 30 minutes or from before 20:00.
+let lastLoadAt = 0;
+function scheduleRefresh() {
+  const now = new Date(), h = Core.nowHourFloat(now);
+  for (const at of [Core.EVENING_HOUR + 0.01, Core.EVENING_HOUR + 1 / 3]) {
+    if (h < at) setTimeout(() => load(), (at - h) * 3600e3);
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !lastLoadAt) return;
+  const crossed20 = Core.nowHourFloat(new Date(lastLoadAt)) < Core.EVENING_HOUR && Core.nowHourFloat() >= Core.EVENING_HOUR &&
+    Core.todayYMD(new Date(lastLoadAt)) === Core.todayYMD();
+  if (crossed20 || Date.now() - lastLoadAt > 30 * 60e3) load();
+});
 
 // ---------------- observations at the nearest ARPAV station ----------------
 let obsState = null;          // { pick, map, compare } once loaded
@@ -67,9 +100,11 @@ function render(raw, zone, inVeneto) {
 // From 17:00 (the 12 UTC runs are out, the sun has set) when tomorrow is the best day, or on request.
 const EVENING_FROM = 17;
 const evening = { requested: false, loading: false, error: null };
+const hhmmIso = iso => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: Core.TZ });
 let ensFull = null;           // parsed full ensemble, fetched once per load
+// From 17:00 when tomorrow is the best day; from 20:00 always (a check made earlier is redone with the new runs).
 const eveningActive = res => res.days[1]?.score != null &&
-  (evening.requested || (Core.nowHourFloat() >= EVENING_FROM && res.best && res.best.d === 1));
+  (evening.requested || Core.nowHourFloat() >= Core.EVENING_HOUR || (Core.nowHourFloat() >= EVENING_FROM && res.best && res.best.d === 1));
 function renderEvening(res, prev) {
   const box = $('#evening'); if (!box) return;
   const tomorrow = res.days[1];
@@ -88,12 +123,17 @@ function renderEvening(res, prev) {
   }
   const chk = Core.eveningCheck({ day: tomorrow, ensFull, prev, compare: obsState?.compare, setup, lat: loc.lat });
   const isEvening = Core.nowHourFloat() >= EVENING_FROM;
+  let saved = hist.day(tomorrow.date);
   if (isEvening) {
-    hist.set(tomorrow.date, 'serale', { at: new Date().toISOString(), score: chk.score, cat: chk.cat, rel: chk.rel, R: round2(chk.R),
+    saved = hist.addCheck(tomorrow.date, { at: new Date().toISOString(), score: chk.score, cat: chk.cat, rel: chk.rel, R: round2(chk.R),
       pSame: round2(chk.ens?.pSame), pGood: round2(chk.ens?.pGood), q10: chk.ens?.q10, q50: chk.ens?.q50, q90: chk.ens?.q90,
       trend: chk.trend ? Math.round(chk.trend.d1) : null, P: round2(tomorrow.P), dryFrac: round2(tomorrow.dryFrac),
       reasons: chk.reasons.map(r => r.k), load: tomorrow.load });
   }
+  const after20 = Core.nowHourFloat() >= Core.EVENING_HOUR;
+  // the first check of the evening made before 20:00, if this one replaces it
+  const earlier = after20 ? (saved?.serali || []).find(c => !isAfter20(c.at)) : null;
+  const srv = verifiche20[tomorrow.date];
   const head = {
     alta: ['✅', res.best?.d === 1 ? 'Previsione solida: domani è il giorno giusto' : 'Previsione solida per domani', 'È improbabile che cambi domattina.'],
     media: ['🟡', 'Probabile, ma ricontrolla domattina', 'Prima di stendere guarda di nuovo l’app: dopo le 7 sono uscite le corse della notte.'],
@@ -108,6 +148,11 @@ function renderEvening(res, prev) {
       isEvening ? el('span', { class: 'muted' }, ` · alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`) : null),
     el('div', { class: 'ev-head' }, el('span', { 'aria-hidden': 'true' }, head[0] + ' '), head[1]),
     el('p', { class: 'ev-sub' }, head[2]),
+    !after20 && isEvening ? el('p', { class: 'ev-note' }, '🕗 Verifica provvisoria: dopo le 20 viene rifatta in automatico con le corse nuove dei modelli.') : null,
+    earlier ? el('p', { class: 'ev-note' }, `🔄 Aggiornata dopo le 20. Alle ${hhmmIso(earlier.at)} era: punteggio ${earlier.score}, affidabilità ${earlier.rel}` +
+      (earlier.rel === chk.rel && Core.category(earlier.score) === chk.cat ? ' — confermata.' : ` — ora ${chk.score}, ${chk.rel}.`)) : null,
+    srv ? el('p', { class: 'ev-note' }, `🖥 Verifica automatica delle ${hhmmIso(srv.emessa)}: punteggio ${srv.score}, affidabilità ${srv.rel}` +
+      (srv.ens ? `, regge in ${Math.round(srv.ens.pSame * 100)} scenari su 100` : '') + (srv.carico !== tomorrow.load ? ` (calcolata per carico ${srv.carico})` : '') + '.') : null,
     el('dl', { class: 'metrics ev-metrics' },
       metric('Affidabilità', chk.rel, `indice ${Math.round(chk.R * 100)}/100`),
       ens ? metric('Il giudizio regge', `${Math.round(ens.pSame * 100)} su 100`, `scenari con punteggio ${chk.catName}`) : metric('Ensemble', '–', 'non disponibile'),
@@ -157,13 +202,14 @@ function renderHero({ best, days }) {
 
 // Today: what was forecast last evening, what the nearest station measured so far, link to the comparison page.
 function eveningVsNow(day) {
-  const e = hist.day(day.date)?.serale;
+  const h = hist.day(day.date);
+  const e = h?.auto20 || h?.serale;
   if (!e || day.score == null) return null;
-  const nowCat = Core.category(day.score), same = nowCat === e.cat;
-  const at = new Date(e.at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  const nowCat = Core.category(day.score), cat = e.cat ?? Core.category(e.score), same = nowCat === cat;
+  const who = h?.auto20 ? `Verifica delle ${hhmmIso(e.at)} di ieri` : `La tua verifica di ieri alle ${hhmmIso(e.at)}`;
   return el('div', { class: `track-eve ${same ? 'same' : 'changed'}` },
-    `Ieri sera alle ${at}: ${e.score} (affidabilità ${e.rel}) → ora ${day.score}: `,
-    el('b', {}, same ? 'confermato ✓' : nowCat > e.cat ? 'migliorato' : 'peggiorato'));
+    `${who}: ${e.score} (affidabilità ${e.rel}) → ora ${day.score}: `,
+    el('b', {}, same ? 'confermato ✓' : nowCat > cat ? 'migliorato' : 'peggiorato'));
 }
 function todayTrack(day) {
   const box = el('div', { class: 'track' });
@@ -554,6 +600,7 @@ function setupLocationUI() {
 // ---------------- boot ----------------
 setupLocationUI();
 load();
+scheduleRefresh();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
