@@ -127,7 +127,7 @@ function italianDateToYMD(s) {
   return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
 }
 
-// base: the live ARPAV folder, or an archived copy in the `dati` branch (bulletin as it was at 20:00).
+// base: the live ARPAV folder, or an archived copy in the `dati` branch (the evening bulletin: issued at 13:00, updated at 16:00).
 async function fetchArpav(zoneId, base = ARPAV_XML) {
   const xml = base === ARPAV_XML ? getXML : f => getDati(f, 'xml');
   const [widget, utenti, bot] = await Promise.allSettled([xml(base + 'bollettino_widget.xml'),

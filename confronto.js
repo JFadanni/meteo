@@ -39,7 +39,7 @@ async function load() {
 
   const warn = [];
   if (!ok(eve)) warn.push('previsione delle 20 di ieri non disponibile');
-  if (inVeneto && !ok(arpEve)) warn.push('bollettino ARPAV delle 20 di ieri non archiviato');
+  if (inVeneto && !ok(arpEve)) warn.push('bollettino ARPAV delle 16 di ieri non archiviato');
   if (!obs) warn.push('dati delle stazioni ARPAV non raggiungibili');
   else if (!obs.pick) warn.push(inVeneto ? 'questa località non è tra quelle archiviate: aggiungila qui sotto per avere i dati osservati' : 'fuori dal Veneto: nessuna stazione ARPAV');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
@@ -86,7 +86,7 @@ function renderSummary(c, obs, eve) {
       same(p.sun, p.main) ? null : stationLine('Sole', p.sun),
       same(p.wind, p.main) ? null : stationLine('Vento', p.wind)));
     box.append(el('p', { class: 'muted small' }, c.lastObs ? `Osservazioni fino alle ${c.lastObs.slice(11, 16)}` : 'Nessuna osservazione di oggi',
-      ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 12 e 16)`));
+      ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13 e 16)`));
   }
   if (eve) {
     const runs = eve.runs.map(r => `${(Core.MODELS.find(m => m.id === r.id)?.name || r.id).replace(/^(MeteoSwiss|ItaliaMeteo|DWD|Météo-France|ECMWF|UK) /, '')} ${r.run.slice(11, 13)} UTC`);
@@ -261,7 +261,7 @@ function renderEvolution(today, eveDay, eve, arpEve, nowDay) {
   const rows = [];
   if (eveDay) {
     const v = Core.verdict(eveDay);
-    rows.push({ when: 'Ieri alle 20', src: `modelli${arpEve ? ' + bollettino ARPAV' : ''} di quell’ora`, score: eveDay.score, P: eveDay.P, dryAt: eveDay.dryAt, dryFrac: eveDay.dryFrac, label: v.label });
+    rows.push({ when: 'Ieri alle 20', src: `modelli di quell’ora${arpEve ? ' + bollettino ARPAV delle 16' : ''}`, score: eveDay.score, P: eveDay.P, dryAt: eveDay.dryAt, dryFrac: eveDay.dryFrac, label: v.label });
   }
   const checks = [];
   if (h?.auto20) checks.push({ ...h.auto20, src: 'verifica automatica delle 20 (server)' });
@@ -374,7 +374,7 @@ function renderPlaces(obs) {
       ? el('p', { class: 'small' }, '⚠ L’archivio automatico non ha ancora questa lista',
         pending.length ? ` (mancano: ${pending.map(p => p.nome).join(', ')})` : '',
         extra.length ? ` (archivia anche: ${extra.map(p => p.nome).join(', ')})` : '',
-        '. Copia la configurazione e incollala su GitHub: le nuove località entrano nell’archivio dal giro successivo (9, 12, 16 o 20).')
+        '. Copia la configurazione e incollala su GitHub: le nuove località entrano nell’archivio dal giro successivo (9, 13, 16 o 20).')
       : el('p', { class: 'small muted' }, 'L’archivio automatico salva ogni giorno queste località: osservazioni delle stazioni ARPAV più vicine e previsioni delle 20 e delle 9.'),
     el('div', { class: 'export' },
       el('button', { type: 'button', onclick: async e => {

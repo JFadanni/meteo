@@ -4,30 +4,39 @@
 # - archivio completo → repository PRIVATO (default <owner>/<repo>-archivio, ramo main), se è configurata la deploy key
 #   nel secret ARCHIVIO_SSH_KEY. Commit normali: la storia resta, e non si sovrascrive mai niente.
 # - ramo pubblico `dati` di questo repository → solo ciò che legge l'app: osservazioni recenti delle stazioni (obs/) e
-#   bollettini ARPAV della sera degli ultimi giorni, riassunto della verifica serale delle 20 (verifica/).
+#   bollettini ARPAV della sera (quelli delle 16) degli ultimi giorni, riassunto della verifica serale delle 20 (verifica/).
 #   Un solo commit, sovrascritto a ogni giro.
 # Senza la deploy key l'archivio completo resta nel ramo pubblico `dati` (comportamento precedente); al primo giro
 # con la chiave viene trasferito nel repository privato e tolto da quello pubblico.
 #
-# Il cron di GitHub è in UTC e non conosce l'ora legale: ogni fascia italiana (9, 12, 16, 20) ha due orari UTC,
-# e tools/archivia.py esegue ciascuna fascia una sola volta al giorno (stato.json). I cron partono solo dal ramo
-# principale del repository.
+# Fasce (ora italiana): 9 osservazioni + previsione del mattino; 13 osservazioni + bollettino ARPAV delle 13;
+# 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
+# 20 previsione della sera per domani e verifica serale. Ogni fascia vale fino all'inizio della successiva.
+#
+# Il cron di GitHub è "best effort": gli avvii programmati arrivano in ritardo e molti vengono saltati del tutto
+# (il 30/11–1/12/2026 ne è partito 1 su 8). Per questo ogni fascia ha due avvii, all'ora della fascia (:01) e un
+# tentativo di riserva 10 minuti dopo (:11), che lavora solo se il primo è saltato o è fallito. Il cron è in UTC e non conosce l'ora legale: ogni fascia ha due ore UTC,
+# una giusta d'inverno e una d'estate; nell'altra stagione quell'ora cade fuori dalla fascia o un'ora dopo (altra
+# riserva). tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile:
+# i dati si scaricano solo all'ora della fascia, o alla riserva se il primo avvio è saltato. Un avvio senza niente
+# da fare si ferma dopo il controllo iniziale, in pochi secondi. I cron partono solo dal ramo principale.
 #
 # Protezioni:
 # - un ramo si crea da zero solo se non esiste davvero; se esiste ma non si riesce a scaricarlo il job si ferma;
 # - nessun file può sparire dall'archivio (dal pubblico solo se è già nel privato);
 # - prima si salva il privato, poi il pubblico; il ramo pubblico si sovrascrive con --force-with-lease;
-# - a ogni giro il workflow si riabilita via API, così GitHub non lo sospende dopo 60 giorni senza attività
-#   nel repository (lo stesso metodo di keepalive-workflow).
+# - se sul ramo principale non ci sono commit da più di 45 giorni il workflow si riabilita via API, così GitHub non lo
+#   sospende dopo 60 giorni senza attività (lo stesso metodo di keepalive-workflow, che lo fa solo quando serve).
 name: Dati ARPAV e archivio previsioni
 
 on:
   schedule:
-    - cron: '10 7,8,10,11,14,15,18,19 * * *'
+    # 9, 13, 16, 20 ora italiana: d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC
+    - cron: '1,11 7,8,11,12,14,15,18,19 * * *'
   workflow_dispatch:
     inputs:
       fascia:
-        description: 'Fascia da eseguire subito (9, 12, 16 o 20); vuoto = quella dell’ora attuale'
+        description: 'Fascia da eseguire subito (9, 13, 16 o 20); vuoto = quella dell’ora attuale'
         required: false
 
 permissions:
@@ -78,8 +87,19 @@ jobs:
           (cd dati && find archivio -type f 2>/dev/null | sort) > /tmp/pub_prima.txt
           echo "File nell'archivio pubblico prima: $(wc -l < /tmp/pub_prima.txt)"
 
+      - name: C'è una fascia da eseguire?
+        id: controllo
+        env:
+          FASCIA: ${{ github.event.inputs.fascia }}
+        run: |
+          if [ -n "$FASCIA" ]; then
+            python3 tools/archivia.py --out dati --controlla --fascia "$FASCIA" --forza
+          else
+            python3 tools/archivia.py --out dati --controlla
+          fi
+
       - name: Recupera l'archivio privato
-        if: env.PRIVATO == 'true'
+        if: steps.controllo.outputs.da_fare == 'true' && env.PRIVATO == 'true'
         env:
           CHIAVE: ${{ secrets.ARCHIVIO_SSH_KEY }}
         run: |
@@ -111,7 +131,8 @@ jobs:
           (cd privato && find archivio -type f 2>/dev/null | sort) > /tmp/priv_prima.txt
           echo "File nell'archivio privato prima: $(wc -l < /tmp/priv_prima.txt)"
 
-      - name: Scarica osservazioni e previsioni
+      - name: Scarica osservazioni, bollettini e previsioni
+        if: steps.controllo.outputs.da_fare == 'true'
         env:
           FASCIA: ${{ github.event.inputs.fascia }}
           # facoltativa: le località in una variabile del repository (Settings → Secrets and variables → Actions →
@@ -191,7 +212,11 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # GitHub sospende i workflow programmati dopo 60 giorni senza attività nel repository;
-          # riabilitarlo via API azzera il conteggio. Un errore qui non deve far fallire il job.
+          # riabilitarlo via API azzera il conteggio. Lo si fa solo quando serve (ultimo commit del ramo principale
+          # più vecchio di 45 giorni), come keepalive-workflow. Un errore qui non deve far fallire il job.
+          ULTIMO=$(git log -1 --format=%ct 2>/dev/null || echo 0)
+          GIORNI=$(( ( $(date +%s) - ULTIMO ) / 86400 ))
+          if [ "$GIORNI" -lt 45 ]; then echo "Ultimo commit $GIORNI giorni fa: niente da fare."; exit 0; fi
           curl -sS -o /dev/null -w "keepalive: HTTP %{http_code}\n" -X PUT \
             -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/dati.yml/enable" || true

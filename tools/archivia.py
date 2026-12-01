@@ -4,18 +4,25 @@
 Gira in una GitHub Action (vedi .github/workflows/dati.yml) e pubblica la cartella --out nel ramo `dati`.
 Solo libreria standard di Python (>= 3.9).
 
-Fasce orarie (ora italiana); ognuna viene eseguita una sola volta al giorno, alla prima esecuzione utile:
-  09  osservazioni ARPAV + previsione "del mattino" per oggi (modelli, ensemble, run precedenti)
-  12  osservazioni ARPAV
-  16  osservazioni ARPAV
-  20  previsione "della sera" per domani (modelli, ensemble, run precedenti, bollettino ARPAV) — niente stazioni
+Fasce orarie (ora italiana); ognuna viene eseguita una sola volta al giorno, alla prima esecuzione utile della sua
+finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20:00):
+  09  osservazioni ARPAV + previsione "del mattino" per oggi (modelli, ensemble, run precedenti, bollettino ARPAV
+      aggiornato alle 9)
+  13  osservazioni ARPAV + bollettino ARPAV emesso alle 13 (per domani: sera/bollettino_*_13.xml.gz)
+  16  osservazioni ARPAV + bollettino ARPAV aggiornato alle 16, l'ultimo del giorno: è il bollettino "della sera"
+      (sera/bollettino_widget.xml, bollettino_bot.xml, bollettino_utenti.xml.gz) letto dall'app e dalla verifica serale
+  20  previsione "della sera" per domani (modelli, ensemble, run precedenti) — niente stazioni; il bollettino ARPAV resta
+      quello delle 16 (ARPAV non pubblica niente tra le 16 e le 9 del giorno dopo): si scarica qui solo se manca
+Le fasce 13 e 16 restano da fare finché ARPAV non ha pubblicato il bollettino atteso: il giro successivo della stessa
+finestra riprova (ogni fascia ha un avvio di riserva 10 minuti dopo, anche perché GitHub salta molti avvii programmati).
 
 Struttura dell'output:
   obs/stazioni.json                 località archiviate, con le stazioni scelte per ognuna, e anagrafica di quelle stazioni
   obs/<id>.json                     dati orari delle ultime ~60 h di ogni stazione usata (ora locale, come Open-Meteo)
   obs/corse.json                    ultime corse disponibili dei modelli (Open-Meteo meta.json)
   archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz       dati orari del giorno delle stazioni usate
-  archivio/AAAA/AAAA-MM-GG/sera/…   previsione per quel giorno emessa alle 20 del giorno prima
+  archivio/AAAA/AAAA-MM-GG/sera/…   previsione per quel giorno emessa il giorno prima: bollettini ARPAV delle 13 e delle 16
+                                    (bollettini.json dice quali sono), modelli delle 20
   archivio/AAAA/AAAA-MM-GG/mattina/… previsione per quel giorno emessa alle 9
   stato.json                        fasce già eseguite
 
@@ -26,7 +33,7 @@ Località: al massimo 5, in tools/localita.json o nella variabile d'ambiente BUC
   {"localita": [{"nome": "Padova", "lat": 45.41, "lon": 11.88}, ...]}
 Per ognuna si archiviano le osservazioni delle stazioni ARPAV più vicine e le previsioni nel punto (coordinate a 0,01°).
 
-Uso:  python3 tools/archivia.py --out dati [--fascia 9|12|16|20] [--forza] [--localita FILE] [--segnala FILE]
+Uso:  python3 tools/archivia.py --out dati [--fascia 9|13|16|20] [--forza] [--localita FILE] [--segnala FILE] [--controlla]
 """
 import argparse
 import concurrent.futures as cf
@@ -455,21 +462,121 @@ def archivia_previsione(out, momento, day, localita, now, arch=None):
             print(f'  ! alba/tramonto {sl}: {e}', file=sys.stderr)
         # nell'archivio privato le coordinate restano quelle della configurazione (0,01°), servono alla verifica serale
         meta['localita'].append({**pubblica(l), **({'lat': l['lat'], 'lon': l['lon']} if arch else {}), **files})
-    # bollettino ARPAV com'era in quel momento (widget e bot li legge anche l'app, quindi restano non compressi)
-    for f in ('bollettino_widget', 'bollettino_bot', 'bollettino_utenti'):
-        try:
-            data = get(ARPAV_BOLL + f + '.xml')
-            if f == 'bollettino_utenti' or momento != 'sera':      # l'app legge solo widget e bot della sera
-                os.makedirs(base, exist_ok=True)
-                with open(os.path.join(base, f + '.xml.gz'), 'wb') as fh, gzip.GzipFile(fileobj=fh, mode='wb', mtime=0) as g:
-                    g.write(data)
-            else:
-                write_bytes(os.path.join(base, f + '.xml'), data)
-            meta[f] = True
-        except Exception as e:
-            print(f'  ! {f}: {e}', file=sys.stderr)
+    if momento == 'mattina':
+        # bollettino ARPAV com'era alle 9 (aggiornamento del mattino), compresso: l'app non lo legge
+        info = archivia_bollettino(base, '', now, gz=True)
+        meta.update({f: True for f in info.get('file', [])})
+        meta['bollettino'] = info
+    else:
+        # sera: il bollettino è quello delle 16, salvato dalla fascia delle 16; qui solo se manca o non è ancora quello
+        info = bollettino_sera(base, now)
+        meta.update({f'bollettino_{f}': os.path.exists(os.path.join(base, f'bollettino_{f}.xml' + ('.gz' if f == 'utenti' else '')))
+                     for f in ('widget', 'bot', 'utenti')})
+        meta['bollettino'] = info
     write_json(os.path.join(base, 'meta.json'), meta)
     print(f'  previsione "{momento}" per {day}: {[l["nome"] for l in meta["localita"]]}')
+
+
+# ---------------------------------------------------------------- bollettino ARPAV
+# ARPAV emette il bollettino alle 13, lo aggiorna alle 16 e poi alle 9 del giorno dopo (niente alle 20).
+# Le tre versioni XML (widget e bot per l'app, utenti per il testo) hanno in testa data di emissione e di aggiornamento.
+BOLL_FILE = ('widget', 'bot', 'utenti')
+
+
+def testata_bollettino(xml_bytes):
+    """Emissione e aggiornamento dal widget: <bulletin date="2026-12-01" time="13:00">, <data_aggiornamento date="01/12 alle 16.00"/>.
+    Ritorna {'emissione': 'AAAA-MM-GGTHH:MM', 'aggiornamento': 'AAAA-MM-GGTHH:MM' o None}."""
+    txt = xml_bytes.decode('utf-8', 'replace')
+    m = re.search(r'<bulletin\s+date="(\d{4})-(\d{2})-(\d{2})"\s+time="(\d{1,2})[:.](\d{2})"', txt)
+    if not m:
+        return {'emissione': None, 'aggiornamento': None}
+    y, mo, d, hh, mm = m.groups()
+    em = f'{y}-{mo}-{d}T{int(hh):02d}:{mm}'
+    agg = None
+    a = re.search(r'<data_aggiornamento\s+date="(\d{1,2})/(\d{1,2})\s+alle\s+(\d{1,2})[.:](\d{2})"', txt)
+    if a:
+        ad, am, ah, amin = (int(x) for x in a.groups())
+        ay = int(y) + (1 if am < int(mo) else 0)               # aggiornamento a cavallo del capodanno
+        agg = f'{ay}-{am:02d}-{ad:02d}T{ah:02d}:{amin:02d}'
+    return {'emissione': em, 'aggiornamento': agg}
+
+
+def ultima_versione(t):
+    """Istante dell'ultima versione del bollettino (aggiornamento se c'è, se no emissione), per confrontarle."""
+    return max(x for x in (t.get('emissione'), t.get('aggiornamento'), '') if x is not None)
+
+
+def bollettino_atteso(t, fascia, oggi):
+    """True se il bollettino scaricato è quello che ARPAV pubblica in quella fascia di oggi."""
+    if fascia == 13:
+        return (t.get('emissione') or '').startswith(oggi)
+    if fascia == 16:
+        agg = t.get('aggiornamento') or ''
+        return (t.get('emissione') or '').startswith(oggi) and agg.startswith(oggi) and agg[11:13] >= '16'
+    return True
+
+
+def archivia_bollettino(base, suffisso, now, gz):
+    """Scarica widget, bot e utenti e li salva in `base` come bollettino_<f><suffisso>.xml[.gz].
+    widget e bot della sera restano non compressi perché li legge l'app; utenti sempre compresso."""
+    info = {'scaricato': now.astimezone(ROME).isoformat(timespec='minutes'), 'file': []}
+    for f in BOLL_FILE:
+        nome = f'bollettino_{f}{suffisso}.xml'
+        try:
+            data = get(ARPAV_BOLL + f'bollettino_{f}.xml')
+            if f == 'widget':
+                info.update(testata_bollettino(data))
+            if gz or f == 'utenti':
+                os.makedirs(base, exist_ok=True)
+                with open(os.path.join(base, nome + '.gz'), 'wb') as fh, gzip.GzipFile(fileobj=fh, mode='wb', mtime=0) as g:
+                    g.write(data)
+            else:
+                write_bytes(os.path.join(base, nome), data)
+            info['file'].append(f'bollettino_{f}')
+        except Exception as e:
+            print(f'  ! bollettino {f}: {e}', file=sys.stderr)
+    return info
+
+
+def bollettino_pomeriggio(arch_root, fascia, now):
+    """Fasce 13 e 16: bollettino per domani, nella cartella sera/ di domani. Ritorna True se è quello atteso."""
+    loc = now.astimezone(ROME)
+    oggi, domani = loc.strftime('%Y-%m-%d'), (loc + dt.timedelta(days=1)).strftime('%Y-%m-%d')
+    base = os.path.join(arch_root, 'archivio', domani[:4], domani, 'sera')
+    info = archivia_bollettino(base, '_13' if fascia == 13 else '', now, gz=fascia == 13)
+    info['atteso'] = bool(info.get('emissione')) and bollettino_atteso(info, fascia, oggi)
+    elenco = read_json(os.path.join(base, 'bollettini.json'), {})
+    elenco[str(fascia)] = info
+    write_json(os.path.join(base, 'bollettini.json'), elenco)
+    print(f"  bollettino ARPAV delle {fascia} per {domani}: emesso {info.get('emissione')}, "
+          f"aggiornato {info.get('aggiornamento')}{'' if info['atteso'] else ' — non ancora quello atteso'}")
+    return info['atteso'] and len(info['file']) == len(BOLL_FILE)
+
+
+def bollettino_sera(base, now):
+    """Fascia 20: il bollettino della sera è quello delle 16. Se la fascia delle 16 non l'ha salvato (giro saltato,
+    ARPAV in ritardo) si scarica adesso: tra le 16 e le 9 del giorno dopo ARPAV non pubblica niente di nuovo."""
+    elenco = read_json(os.path.join(base, 'bollettini.json'), {})
+    sedici = elenco.get('16') or {}
+    oggi = now.astimezone(ROME).strftime('%Y-%m-%d')
+    presente = all(os.path.exists(os.path.join(base, n)) for n in ('bollettino_widget.xml', 'bollettino_bot.xml'))
+    if presente and sedici.get('atteso'):
+        return sedici
+    try:
+        nuovo_widget = get(ARPAV_BOLL + 'bollettino_widget.xml')
+    except Exception as e:
+        print(f'  ! bollettino widget: {e}', file=sys.stderr)
+        return sedici
+    t = testata_bollettino(nuovo_widget)
+    if presente and ultima_versione(t) <= ultima_versione(sedici):
+        return sedici                                   # quello salvato è già il più recente
+    info = archivia_bollettino(base, '', now, gz=False)
+    info['atteso'] = bool(info.get('emissione')) and bollettino_atteso(info, 16, oggi)
+    info['nota'] = 'scaricato alla fascia delle 20 perché mancava quello delle 16'
+    elenco['16'] = info
+    write_json(os.path.join(base, 'bollettini.json'), elenco)
+    print(f"  bollettino ARPAV della sera recuperato alle 20: emesso {info.get('emissione')}, aggiornato {info.get('aggiornamento')}")
+    return info
 
 
 # ---------------------------------------------------------------- archivio privato
@@ -479,13 +586,16 @@ def archivia_previsione(out, momento, day, localita, now, arch=None):
 VETRINA_FILE = ('bollettino_widget.xml', 'bollettino_bot.xml')
 LEGGIMI = '''# Archivio Bucato (privato)
 
-Scritto automaticamente dalla GitHub Action del repository dell'app (tools/archivia.py), alle 9, 12, 16 e 20 ora italiana.
+Scritto automaticamente dalla GitHub Action del repository dell'app (tools/archivia.py), alle 9, 13, 16 e 20 ora italiana.
 
 - `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: dati orari del giorno delle stazioni ARPAV usate dalle località
   (ora locale, chiave = fine dell'ora; W = vento in m/s alla quota hW).
-- `archivio/AAAA/AAAA-MM-GG/sera/`: previsione PER quel giorno emessa alle 20 del giorno prima
-  (`meta.json`, `modelli_<località>.json.gz`, `ensemble_<località>.json.gz`, `precedenti_<località>.json.gz`, bollettini ARPAV).
-- `archivio/AAAA/AAAA-MM-GG/mattina/`: la stessa previsione emessa alle 9 del giorno.
+- `archivio/AAAA/AAAA-MM-GG/sera/`: previsione PER quel giorno emessa il giorno prima: modelli delle 20
+  (`meta.json`, `modelli_<località>.json.gz`, `ensemble_<località>.json.gz`, `precedenti_<località>.json.gz`),
+  bollettino ARPAV aggiornato alle 16 (`bollettino_widget.xml`, `bollettino_bot.xml`, `bollettino_utenti.xml.gz`),
+  bollettino emesso alle 13 (`bollettino_*_13.xml.gz`), con emissione e aggiornamento di ognuno in `bollettini.json`,
+  e la verifica serale automatica (`verifica_<località>.json`).
+- `archivio/AAAA/AAAA-MM-GG/mattina/`: la stessa previsione emessa alle 9 del giorno (con il bollettino aggiornato alle 9).
 
 Lettura in Python: `json.load(gzip.open(percorso))`. Dati ARPAV e Open-Meteo con licenza CC BY 4.0.
 '''
@@ -508,9 +618,10 @@ def trasferisci(out, privato):
         if not os.path.exists(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(p, dst); n += 1
-    if not os.path.exists(os.path.join(privato, 'LEGGIMI.md')):
+    leggimi = os.path.join(privato, 'LEGGIMI.md')
+    if not os.path.exists(leggimi) or open(leggimi, encoding='utf-8').read() != LEGGIMI:
         os.makedirs(privato, exist_ok=True)
-        open(os.path.join(privato, 'LEGGIMI.md'), 'w', encoding='utf-8').write(LEGGIMI)
+        open(leggimi, 'w', encoding='utf-8').write(LEGGIMI)
     if n:
         print(f'  archivio privato: trasferiti {n} file dalla cartella pubblica')
 
@@ -538,39 +649,56 @@ def vetrina(out, privato, oggi):
 
 
 # ---------------------------------------------------------------- main
+FASCE = (9, 13, 16, 20)
+
+
 def fascia_corrente(now_local):
-    h = now_local.hour
-    return 20 if h >= 20 else 16 if h >= 16 else 12 if h >= 12 else 9 if h >= 9 else None
+    """La fascia della cui finestra fa parte l'ora: 9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20."""
+    return max((f for f in FASCE if now_local.hour >= f), default=None)
+
+
+def da_fare(stato, oggi, fascia, forza):
+    return fascia is not None and (forza or fascia not in stato.get(oggi, []))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', default='dati')
-    ap.add_argument('--fascia', type=int, choices=[9, 12, 16, 20], help='forza una fascia (default: dall’ora attuale)')
+    ap.add_argument('--fascia', type=int, choices=FASCE, help='forza una fascia (default: dall’ora attuale)')
     ap.add_argument('--forza', action='store_true', help='esegui anche se la fascia è già stata fatta oggi')
     ap.add_argument('--localita', default=os.path.join(HERE, 'localita.json'),
                     help='file JSON delle località di interesse (max 5); la variabile BUCATO_LOCALITA ha la precedenza')
     ap.add_argument('--privato', help='cartella dell’archivio privato (es. un clone del repository privato): '
                     'l’archivio va lì, e in --out restano solo i dati che servono all’app')
     ap.add_argument('--segnala', help='file da creare se è stata eseguita una fascia (per la GitHub Action)')
+    ap.add_argument('--controlla', action='store_true', help='dice solo se c’è una fascia da eseguire (da_fare=true|false, '
+                    'anche in $GITHUB_OUTPUT): la GitHub Action gira ogni 30 minuti e così i giri a vuoto durano pochi secondi')
     a = ap.parse_args()
 
     now = dt.datetime.now(UTC)
     loc = now.astimezone(ROME)
     fascia = a.fascia or fascia_corrente(loc)
-    if fascia is None:
-        print('nessuna fascia prima delle 9: niente da fare'); return
     oggi = loc.strftime('%Y-%m-%d')
     stato_p = os.path.join(a.out, 'stato.json')
     stato = read_json(stato_p, {})
     fatto = stato.get(oggi, [])
-    if fascia in fatto and not a.forza:
+    if a.controlla:
+        si = da_fare(stato, oggi, fascia, a.forza)
+        print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}: ' + ('da eseguire' if si else 'niente da fare' if fascia else 'prima delle 9'))
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                f.write(f"da_fare={'true' if si else 'false'}\nfascia={fascia or ''}\n")
+        return
+    if fascia is None:
+        print('nessuna fascia prima delle 9: niente da fare'); return
+    if not da_fare(stato, oggi, fascia, a.forza):
         print(f'fascia {fascia} già eseguita oggi ({oggi})'); return
     localita = leggi_localita(a.localita)
     if not localita:
         print('nessuna località configurata (tools/localita.json o BUCATO_LOCALITA)', file=sys.stderr); sys.exit(1)
 
     print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}')
+    completa = True        # False = dati salvati, ma la fascia va ripetuta al prossimo giro della sua finestra
     if a.privato:
         trasferisci(a.out, a.privato)
     if fascia == 20:
@@ -584,10 +712,15 @@ def main():
         localita = raccogli_osservazioni(a.out, now, localita, a.privato)
         if fascia == 9:
             archivia_previsione(a.out, 'mattina', oggi, localita, now, a.privato)
+        else:
+            completa = bollettino_pomeriggio(a.privato or a.out, fascia, now)
 
     if a.privato:
         vetrina(a.out, a.privato, oggi)
-    stato[oggi] = sorted(set(fatto) | {fascia})
+    if completa:
+        stato[oggi] = sorted(set(fatto) | {fascia})
+    else:
+        print(f'  fascia {fascia} da ripetere: ARPAV non ha ancora pubblicato il bollettino atteso')
     stato = {k: v for k, v in sorted(stato.items())[-10:]}
     write_json(stato_p, stato)
     if a.segnala:

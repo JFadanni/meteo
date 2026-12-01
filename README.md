@@ -67,7 +67,7 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 For today, hour by hour, the page shows three things side by side:
 - **Observed:** for archived localities, the nearest ARPAV station that measures temperature and humidity. The distance counts 10 m of height difference as 1 km. If that station doesn't measure sun or wind, those come from another station within 30 km. Wind is reduced to 10 m with a log profile (z0 = 0.1 m).
 - **Current forecast:** the weighted multimodel mean, with the same weights as the main page.
-- **Forecast issued at 20:00 the evening before:** for each model, the latest run that was already available at 20:00. The runs come from the Open-Meteo single-runs API, with the availability lags in `Core.RUN_SCHEDULE`. The page also shows the ARPAV bulletin as archived at that time.
+- **Forecast issued at 20:00 the evening before:** for each model, the latest run that was already available at 20:00. The runs come from the Open-Meteo single-runs API, with the availability lags in `Core.RUN_SCHEDULE`. The page also shows the evening ARPAV bulletin as archived that day: issued at 13:00 and updated at 16:00, the last one ARPAV publishes before the next morning.
 
 The page also shows:
 - forecast error over the hours observed so far;
@@ -94,15 +94,18 @@ When reliability is low, the app says so and suggests the best alternative day.
 - The next morning, today's card compares the current forecast with the 20:00 check (the server's one, or else the app's), and the comparison page lists all of them.
 
 ### Data job and archive (for calibration)
-`tools/archivia.py` uses only the Python standard library. A GitHub Action (`.github/workflows/dati.yml`) runs it in four time slots (Italian time), each at most once a day:
+`tools/archivia.py` uses only the Python standard library. A GitHub Action (`.github/workflows/dati.yml`) runs it in four time slots (Italian time). Each slot runs once a day, at the first run inside its window (a slot lasts until the next one starts):
 
 | Slot | What it does |
 |---|---|
-| 09 | ARPAV observations, plus the morning forecast for today |
-| 12, 16 | ARPAV observations |
-| 20 | Evening forecast for tomorrow (no station download) |
+| 09 | ARPAV observations, plus the morning forecast for today (with the bulletin as updated at 09:00) |
+| 13 | ARPAV observations, plus the ARPAV bulletin issued at 13:00 |
+| 16 | ARPAV observations, plus the bulletin updated at 16:00: the last one of the day, used as the evening bulletin |
+| 20 | Evening forecast for tomorrow and the automatic evening check (no station download) |
 
-The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs, the ARPAV bulletin and the model runs that were available.
+The morning and evening forecasts include the deterministic models, ensemble members (daylight hours), previous runs and the model runs that were available. ARPAV issues its bulletin at 13:00, updates it at 16:00 and again at 09:00 the next day, and publishes nothing at 20:00. So the evening forecast uses the 16:00 bulletin. If the 16:00 slot was missed, the 20:00 slot downloads the bulletin, which is still the 16:00 one. The 13 and 16 slots stay open while ARPAV has not yet published the expected bulletin, and the next run in the window tries again.
+
+**Schedule.** GitHub runs scheduled workflows late and skips many of them: on 30 Nov – 1 Dec 2026 only 1 of 8 scheduled runs started. So each slot has two triggers: at the slot time (:01) and a spare one 10 minutes later (:11), which does something only if the first run was skipped or failed. The cron is in UTC and ignores summer time, so each slot is listed at two UTC hours. In the other season that hour falls outside the slot, or an hour later as a further spare. Data are downloaded only at the first trigger that actually starts. A run with no slot due stops after a check of a few seconds, before downloading the private archive. To catch up by hand, run the workflow from the Actions tab (*Run workflow*, optionally with a slot).
 
 **Where the data go**
 - **Private repository** `JFadanni/meteo-archivio` (branch `main`, normal commits): the complete archive. Only the owner can see it. The job writes to it with an SSH deploy key that grants write access to that repository only, stored in the secret `ARCHIVIO_SSH_KEY`. `vars.ARCHIVIO_REPO` can point to another repository. Work on it locally with `git clone git@github.com:JFadanni/meteo-archivio.git` and then `git pull`.
@@ -112,7 +115,7 @@ Without the secret, the whole archive stays in the public branch, as before. On 
 
 **Archive layout** (in the private repository):
 - `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: the day's hourly observations.
-- `archivio/AAAA/AAAA-MM-GG/sera/`: the forecast **for** that day, issued at 20:00 the day before, and the automatic evening check (`verifica_<locality>.json`).
+- `archivio/AAAA/AAAA-MM-GG/sera/`: the forecast **for** that day, issued the day before. It holds the models at 20:00, the ARPAV bulletin updated at 16:00 (`bollettino_widget.xml`, `bollettino_bot.xml`, `bollettino_utenti.xml.gz`), the one issued at 13:00 (`bollettino_*_13.xml.gz`), and the automatic evening check (`verifica_<locality>.json`). `bollettini.json` records when each bulletin was issued and updated.
 - `archivio/AAAA/AAAA-MM-GG/mattina/`: the forecast for that day, issued at 09:00 the same day.
 
 A day's folder therefore holds everything needed to compare forecast and outcome. Read the files with `json.load(gzip.open(path))`. Observations for a day are complete only after the next day's 09:00 run, because ARPAV publishes the last ~60 hours.
@@ -121,7 +124,7 @@ A day's folder therefore holds everything needed to compare forecast and outcome
 - A branch or repository is created from scratch only if it really doesn't exist. If it exists but can't be downloaded, the job stops.
 - No file may disappear from the archive. A file can leave the public branch only once it is in the private repository.
 - The private repository is saved before the public branch. The public branch is overwritten with `--force-with-lease`.
-- Each run re-enables the workflow through the API, so GitHub doesn't suspend it after 60 days without repository activity.
+- When the default branch has had no commit for 45 days, the run re-enables the workflow through the API, so GitHub doesn't suspend it after 60 days without repository activity.
 
 **Localities.** The archive covers up to **5 localities of interest**, not the whole sensor network. Set them up on the comparison page (*Località archiviate*): the page copies the configuration, which you paste either into `tools/localita.json` or into the repository variable `BUCATO_LOCALITA`. The variable keeps the coordinates out of the public repository. For each locality, the job picks the stations with the same rule as the app: the nearest station with temperature and humidity, plus sun and wind from another station within 30 km if needed. It downloads only those stations. The public branch shows localities only by name, station and a position rounded to about 5 km. The app shows observations for any location within 10 km of an archived locality.
 

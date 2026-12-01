@@ -33,18 +33,19 @@
 
     <details class="method">
       <summary>Da dove vengono i dati</summary>
-      <p><b>Osservato</b>: stazioni della rete meteorologica ARPAV (dati automatici, non ancora validati), aggiornati alle 9, alle 12 e alle 16.
+      <p><b>Osservato</b>: stazioni della rete meteorologica ARPAV (dati automatici, non ancora validati), aggiornati alle 9, alle 13 e alle 16.
         Si usa la stazione più vicina che misura temperatura e umidità, pesando anche la differenza di quota (10 m contano come 1 km).
         Se non misura sole o vento, quelli vengono da un’altra stazione entro 30 km. Il vento è riportato a 10 m di altezza.
         Le ore sono quelle italiane; la pioggia delle 14 è quella caduta tra le 13 e le 14.</p>
       <p><b>Previsione delle 20 di ieri</b>: per ogni modello, l’ultima corsa che era già disponibile alle 20 della sera prima
-        (Open-Meteo, archivio delle singole corse), con il bollettino ARPAV di quell’ora salvato dall’archivio automatico.
+        (Open-Meteo, archivio delle singole corse), con il bollettino ARPAV della sera prima salvato dall’archivio automatico:
+        quello emesso alle 13 e aggiornato alle 16, l’ultimo della giornata (ARPAV non pubblica bollettini alle 20).
         <b>Previsione attuale</b>: le ultime corse. In entrambe è la media dei modelli con gli stessi pesi usati dall’app.</p>
       <p><b>Asciugatura</b>: stesso calcolo della pagina principale, ma usando solo la radiazione globale, l’unica che le stazioni
         misurano, in tutte e tre le colonne, così il confronto è alla pari.</p>
       <p><b>Archivio per la taratura</b>: per le località di interesse (al massimo 5, da scegliere in cima a questa pagina) ogni giorno
         vengono salvate le osservazioni orarie delle stazioni ARPAV più vicine e, nel punto, la previsione delle 20 della sera prima
-        e quella delle 9 (modelli, scenari ensemble, corse precedenti, bollettino ARPAV). I dati osservati compaiono per le località
+        (con il bollettino ARPAV delle 13 e delle 16) e quella delle 9 (modelli, scenari ensemble, corse precedenti, bollettino ARPAV). I dati osservati compaiono per le località
         entro 10 km da una di quelle archiviate. Lo storico delle verifiche serali fatte da questo telefono si può esportare qui sotto.</p>
     </details>
   </main>

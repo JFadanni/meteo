@@ -136,7 +136,7 @@ function main(argv) {
         detToday: readJson(path.join(dayDir(oggi), 'mattina', `modelli_${loc.slug}.json.gz`)),
       });
       writeJson(path.join(sera, `verifica_${loc.slug}.json`), r);
-      out.push(r);
+      out.push({ r, loc });
       console.log(`  ${loc.nome}: ${r.errore || `punteggio ${r.score}, affidabilità ${r.rel} (R ${r.R})`}`);
     } catch (e) {
       console.error(`  ! ${loc.nome}: ${e.stack || e}`);
@@ -145,8 +145,7 @@ function main(argv) {
   // riassunto pubblico per l'app: niente coordinate precise, niente carico/setup
   writeJson(path.join(pubblico, 'verifica', `${giorno}.json`), {
     giorno, emessa: meta.emessa,
-    localita: out.map((r, i) => {
-      const loc = meta.localita[i] || {};
+    localita: out.map(({ r, loc }) => {
       return { slug: r.slug, nome: r.nome, lat: round05(loc.lat), lon: round05(loc.lon), carico: r.carico, score: r.score ?? null,
         verdetto: r.verdetto ?? null, rel: r.rel ?? null, R: r.R ?? null, ens: r.ens ?? null, trend: r.trend ?? null,
         motivi: (r.motivi || []).map(m => ({ k: m.k, sev: m.sev, t: m.t })), errore: r.errore };
