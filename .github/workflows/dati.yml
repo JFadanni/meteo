@@ -13,13 +13,17 @@
 # 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
 # 20 previsione della sera per domani e verifica serale. Ogni fascia vale fino all'inizio della successiva.
 #
-# Il cron di GitHub è "best effort": gli avvii programmati arrivano in ritardo e molti vengono saltati del tutto
-# (il 30/11–1/12/2026 ne è partito 1 su 8). Per questo ogni fascia ha due avvii, all'ora della fascia (:01) e un
-# tentativo di riserva 10 minuti dopo (:11), che lavora solo se il primo è saltato o è fallito. Il cron è in UTC e non conosce l'ora legale: ogni fascia ha due ore UTC,
-# una giusta d'inverno e una d'estate; nell'altra stagione quell'ora cade fuori dalla fascia o un'ora dopo (altra
-# riserva). tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile:
-# i dati si scaricano solo all'ora della fascia, o alla riserva se il primo avvio è saltato. Un avvio senza niente
-# da fare si ferma dopo il controllo iniziale, in pochi secondi. I cron partono solo dal ramo principale.
+# Il cron di GitHub è "best effort": gli avvii programmati arrivano in ritardo e molti vengono saltati del tutto,
+# soprattutto quelli a inizio ora o a minuti "tondi" (:00, :01, :10, :11, :30…), quando il carico è massimo. Dal 30/11 al
+# 2/12/2026 ne è partito 1 su 16 (e nessuno degli 8 con minuti :01/:11): le fasce 13 e 20 non sono mai girate e l'app
+# mostrava dati vecchi di un giorno. Per questo il cron parte 3 volte l'ora, ogni ora dalle 7 alle 21 UTC, a minuti
+# non tondi (:13, :33, :53). Il cron è in UTC e non conosce l'ora legale: le ore 7–21 UTC coprono tutte le fasce sia
+# d'inverno sia d'estate. tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio
+# utile della sua finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20:00): se un avvio è
+# saltato, o ARPAV non ha ancora pubblicato il bollettino atteso, ci pensa il successivo. Un avvio senza niente da fare
+# si ferma dopo il controllo iniziale, in pochi secondi. I cron partono solo dal ramo principale.
+# Se anche così gli avvii mancano, si può chiamare il workflow da un servizio esterno (cron-job.org, Cloudflare Workers…)
+# con l'API workflow_dispatch: vedi README, sezione Schedule.
 #
 # Protezioni:
 # - un ramo si crea da zero solo se non esiste davvero; se esiste ma non si riesce a scaricarlo il job si ferma;
@@ -31,8 +35,9 @@ name: Dati ARPAV e archivio previsioni
 
 on:
   schedule:
-    # 9, 13, 16, 20 ora italiana: d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC
-    - cron: '1,11 7,8,11,12,14,15,18,19 * * *'
+    # Fasce 9, 13, 16, 20 ora italiana = d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC.
+    # Minuti volutamente "storti" (non :00/:01/:10/:11/:30): a quelli GitHub scarta moltissimi avvii.
+    - cron: '13,33,53 7-21 * * *'
   workflow_dispatch:
     inputs:
       fascia:
