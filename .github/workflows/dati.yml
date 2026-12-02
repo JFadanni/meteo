@@ -13,8 +13,8 @@
 # 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
 # 20 previsione della sera per domani e verifica serale. Ogni fascia vale fino all'inizio della successiva.
 #
-# Avvii programmati (scelta del proprietario): solo alle 9, 13, 16 e 20 ora italiana, ai minuti :01 e :15 (il secondo è
-# la riserva del primo), e nessun altro. Il cron è in UTC e non conosce l'ora legale: ogni fascia ha due ore UTC, una
+# Avvii programmati (scelta del proprietario): solo alle 9, 13, 16 e 20 ora italiana, ai minuti :17 e :47 (il secondo è
+# la riserva del primo; si evitano :00–:15, dove GitHub scarta più avvii), e nessun altro. Il cron è in UTC e non conosce l'ora legale: ogni fascia ha due ore UTC, una
 # giusta d'inverno e una d'estate; nell'altra stagione quell'ora cade fuori dalla fascia o un'ora dopo (altra riserva).
 # tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile della sua finestra
 # (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20:00): se un avvio è saltato, o ARPAV non ha ancora
@@ -34,8 +34,8 @@ name: Dati ARPAV e archivio previsioni
 
 on:
   schedule:
-    # 9, 13, 16, 20 ora italiana: d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC; minuti :01 e :15
-    - cron: '1,15 7,8,11,12,14,15,18,19 * * *'
+    # 9, 13, 16, 20 ora italiana: d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC; minuti :17 e :47 (lontani dall'inizio ora, dove GitHub scarta più avvii)
+    - cron: '17,47 7,8,11,12,14,15,18,19 * * *'
   workflow_dispatch:
     inputs:
       fascia:
