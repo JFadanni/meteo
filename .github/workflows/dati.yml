@@ -11,7 +11,8 @@
 #
 # Fasce (ora italiana): 9 osservazioni + previsione del mattino; 13 osservazioni + bollettino ARPAV delle 13;
 # 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
-# 20 previsione della sera per domani e verifica serale. Ogni fascia vale fino all'inizio della successiva.
+# 20 previsione della sera per domani e verifica serale; 22 solo ultimo scarico delle osservazioni, senza calcoli.
+# Ogni fascia vale fino all'inizio della successiva.
 #
 # Avvii programmati (scelta del proprietario): solo alle 9, 13, 16, 20 e 22 ora italiana, ai minuti :17 e :47 (il secondo è
 # la riserva del primo; si evitano i minuti vicini all'inizio dell'ora, dove GitHub scarta più avvii), e nessun altro.
@@ -19,8 +20,8 @@
 # (dal 28/3/2027) vanno sostituite con 7, 11, 14, 18, 20 UTC, e di nuovo con le invernali dal 31/10/2027; se ci si
 # dimentica gli avvii slittano di un'ora, restano dentro le finestre delle fasce e funzionano lo stesso.
 # tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile della sua finestra
-# (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20:00; l'avvio delle 22 è un'ultima riserva della
-# fascia 20 e non fa niente se è già stata eseguita): se un avvio è saltato, o ARPAV non ha ancora pubblicato il
+# (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → 20:00–21:59, 22 → dalle 22:00; se la fascia 20 è stata
+# saltata, dopo le 22 il primo avvio fa quella e il successivo la 22): se un avvio è saltato, o ARPAV non ha ancora pubblicato il
 # bollettino atteso, ci pensa il successivo. Un avvio senza niente da fare si ferma dopo il controllo iniziale, in pochi
 # secondi. I cron partono solo dal ramo principale.
 # Attenzione: il cron di GitHub è "best effort", gli avvii arrivano in ritardo e molti vengono saltati, soprattutto a
@@ -42,7 +43,7 @@ on:
   workflow_dispatch:
     inputs:
       fascia:
-        description: 'Fascia da eseguire subito (9, 13, 16 o 20); vuoto = quella dell’ora attuale'
+        description: 'Fascia da eseguire subito (9, 13, 16, 20 o 22); vuoto = quella dell’ora attuale'
         required: false
 
 permissions:
