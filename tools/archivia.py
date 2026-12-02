@@ -5,7 +5,7 @@ Gira in una GitHub Action (vedi .github/workflows/dati.yml) e pubblica la cartel
 Solo libreria standard di Python (>= 3.9).
 
 Fasce orarie (ora italiana); ognuna viene eseguita una sola volta al giorno, alla prima esecuzione utile della sua
-finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20:00):
+finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → 20:00–21:59, 22 → dalle 22:00):
   09  osservazioni ARPAV + previsione "del mattino" per oggi (modelli, ensemble, run precedenti, bollettino ARPAV
       aggiornato alle 9)
   13  osservazioni ARPAV + bollettino ARPAV emesso alle 13 (per domani: sera/bollettino_*_13.xml.gz)
@@ -13,6 +13,8 @@ finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 →
       (sera/bollettino_widget.xml, bollettino_bot.xml, bollettino_utenti.xml.gz) letto dall'app e dalla verifica serale
   20  previsione "della sera" per domani (modelli, ensemble, run precedenti) — niente stazioni; il bollettino ARPAV resta
       quello delle 16 (ARPAV non pubblica niente tra le 16 e le 9 del giorno dopo): si scarica qui solo se manca
+  22  solo osservazioni ARPAV (ultimo scarico del giorno): nessuna previsione, nessun bollettino, nessun calcolo.
+      Se la fascia 20 è stata saltata, il primo giro dopo le 22 fa quella, e il successivo la 22
 Le fasce 13 e 16 restano da fare finché ARPAV non ha pubblicato il bollettino atteso: il giro successivo della stessa
 finestra riprova (ogni fascia ha un avvio di riserva 10 minuti dopo, anche perché GitHub salta molti avvii programmati).
 
@@ -33,7 +35,7 @@ Località: al massimo 5, in tools/localita.json o nella variabile d'ambiente BUC
   {"localita": [{"nome": "Padova", "lat": 45.41, "lon": 11.88}, ...]}
 Per ognuna si archiviano le osservazioni delle stazioni ARPAV più vicine e le previsioni nel punto (coordinate a 0,01°).
 
-Uso:  python3 tools/archivia.py --out dati [--fascia 9|13|16|20] [--forza] [--localita FILE] [--segnala FILE] [--controlla]
+Uso:  python3 tools/archivia.py --out dati [--fascia 9|13|16|20|22] [--forza] [--localita FILE] [--segnala FILE] [--controlla]
 """
 import argparse
 import concurrent.futures as cf
@@ -586,10 +588,10 @@ def bollettino_sera(base, now):
 VETRINA_FILE = ('bollettino_widget.xml', 'bollettino_bot.xml')
 LEGGIMI = '''# Archivio Bucato (privato)
 
-Scritto automaticamente dalla GitHub Action del repository dell'app (tools/archivia.py), alle 9, 13, 16 e 20 ora italiana.
+Scritto automaticamente dalla GitHub Action del repository dell'app (tools/archivia.py), alle 9, 13, 16, 20 e 22 ora italiana.
 
-- `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: dati orari del giorno delle stazioni ARPAV usate dalle località
-  (ora locale, chiave = fine dell'ora; W = vento in m/s alla quota hW).
+- `archivio/AAAA/AAAA-MM-GG/osservazioni.json.gz`: dati orari del giorno delle stazioni ARPAV usate dalle località,
+  aggiornati alle fasce 9, 13, 16 e 22 (ora locale, chiave = fine dell'ora; W = vento in m/s alla quota hW).
 - `archivio/AAAA/AAAA-MM-GG/sera/`: previsione PER quel giorno emessa il giorno prima: modelli delle 20
   (`meta.json`, `modelli_<località>.json.gz`, `ensemble_<località>.json.gz`, `precedenti_<località>.json.gz`),
   bollettino ARPAV aggiornato alle 16 (`bollettino_widget.xml`, `bollettino_bot.xml`, `bollettino_utenti.xml.gz`),
@@ -649,12 +651,20 @@ def vetrina(out, privato, oggi):
 
 
 # ---------------------------------------------------------------- main
-FASCE = (9, 13, 16, 20)
+FASCE = (9, 13, 16, 20, 22)
 
 
 def fascia_corrente(now_local):
-    """La fascia della cui finestra fa parte l'ora: 9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → dalle 20."""
+    """La fascia della cui finestra fa parte l'ora: 9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59,
+    20 → 20:00–21:59, 22 → dalle 22."""
     return max((f for f in FASCE if now_local.hour >= f), default=None)
+
+
+def fascia_da_eseguire(now_local, fatto):
+    """Come fascia_corrente, ma dopo le 22 la fascia 20 non ancora eseguita ha la precedenza (la previsione della sera
+    non va persa): la 22, che scarica solo le osservazioni, farà il giro successivo."""
+    f = fascia_corrente(now_local)
+    return 20 if f == 22 and 20 not in fatto else f
 
 
 def da_fare(stato, oggi, fascia, forza):
@@ -677,11 +687,11 @@ def main():
 
     now = dt.datetime.now(UTC)
     loc = now.astimezone(ROME)
-    fascia = a.fascia or fascia_corrente(loc)
     oggi = loc.strftime('%Y-%m-%d')
     stato_p = os.path.join(a.out, 'stato.json')
     stato = read_json(stato_p, {})
     fatto = stato.get(oggi, [])
+    fascia = a.fascia or fascia_da_eseguire(loc, fatto)
     if a.controlla:
         si = da_fare(stato, oggi, fascia, a.forza)
         print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}: ' + ('da eseguire' if si else 'niente da fare' if fascia else 'prima delle 9'))
@@ -712,8 +722,9 @@ def main():
         localita = raccogli_osservazioni(a.out, now, localita, a.privato)
         if fascia == 9:
             archivia_previsione(a.out, 'mattina', oggi, localita, now, a.privato)
-        else:
+        elif fascia in (13, 16):
             completa = bollettino_pomeriggio(a.privato or a.out, fascia, now)
+        # fascia 22: solo le osservazioni appena scaricate, niente altro
 
     if a.privato:
         vetrina(a.out, a.privato, oggi)

@@ -86,7 +86,7 @@ function renderSummary(c, obs, eve) {
       same(p.sun, p.main) ? null : stationLine('Sole', p.sun),
       same(p.wind, p.main) ? null : stationLine('Vento', p.wind)));
     box.append(el('p', { class: 'muted small' }, c.lastObs ? `Osservazioni fino alle ${c.lastObs.slice(11, 16)}` : 'Nessuna osservazione di oggi',
-      ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13 e 16)`));
+      ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13, 16 e 22)`));
   }
   if (eve) {
     const runs = eve.runs.map(r => `${(Core.MODELS.find(m => m.id === r.id)?.name || r.id).replace(/^(MeteoSwiss|ItaliaMeteo|DWD|Météo-France|ECMWF|UK) /, '')} ${r.run.slice(11, 13)} UTC`);
@@ -374,7 +374,7 @@ function renderPlaces(obs) {
       ? el('p', { class: 'small' }, '⚠ L’archivio automatico non ha ancora questa lista',
         pending.length ? ` (mancano: ${pending.map(p => p.nome).join(', ')})` : '',
         extra.length ? ` (archivia anche: ${extra.map(p => p.nome).join(', ')})` : '',
-        '. Copia la configurazione e incollala su GitHub: le nuove località entrano nell’archivio dal giro successivo (9, 13, 16 o 20).')
+        '. Copia la configurazione e incollala su GitHub: le nuove località entrano nell’archivio dal giro successivo (9, 13, 16, 20 o 22).')
       : el('p', { class: 'small muted' }, 'L’archivio automatico salva ogni giorno queste località: osservazioni delle stazioni ARPAV più vicine e previsioni delle 20 e delle 9.'),
     el('div', { class: 'export' },
       el('button', { type: 'button', onclick: async e => {

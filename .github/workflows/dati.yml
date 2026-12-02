@@ -11,15 +11,22 @@
 #
 # Fasce (ora italiana): 9 osservazioni + previsione del mattino; 13 osservazioni + bollettino ARPAV delle 13;
 # 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
-# 20 previsione della sera per domani e verifica serale. Ogni fascia vale fino all'inizio della successiva.
+# 20 previsione della sera per domani e verifica serale; 22 solo ultimo scarico delle osservazioni, senza calcoli.
+# Ogni fascia vale fino all'inizio della successiva.
 #
-# Il cron di GitHub è "best effort": gli avvii programmati arrivano in ritardo e molti vengono saltati del tutto
-# (il 30/11–1/12/2026 ne è partito 1 su 8). Per questo ogni fascia ha due avvii, all'ora della fascia (:01) e un
-# tentativo di riserva 10 minuti dopo (:11), che lavora solo se il primo è saltato o è fallito. Il cron è in UTC e non conosce l'ora legale: ogni fascia ha due ore UTC,
-# una giusta d'inverno e una d'estate; nell'altra stagione quell'ora cade fuori dalla fascia o un'ora dopo (altra
-# riserva). tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile:
-# i dati si scaricano solo all'ora della fascia, o alla riserva se il primo avvio è saltato. Un avvio senza niente
-# da fare si ferma dopo il controllo iniziale, in pochi secondi. I cron partono solo dal ramo principale.
+# Avvii programmati (scelta del proprietario): solo alle 9, 13, 16, 20 e 22 ora italiana, ai minuti :17 e :47 (il secondo è
+# la riserva del primo; si evitano i minuti vicini all'inizio dell'ora, dove GitHub scarta più avvii), e nessun altro.
+# Il cron è in UTC e non conosce l'ora legale: ora sono scritte le ore INVERNALI (8, 12, 15, 19, 21 UTC). Con l'ora legale
+# (dal 28/3/2027) vanno sostituite con 7, 11, 14, 18, 20 UTC, e di nuovo con le invernali dal 31/10/2027; se ci si
+# dimentica gli avvii slittano di un'ora, restano dentro le finestre delle fasce e funzionano lo stesso.
+# tools/archivia.py esegue ogni fascia una sola volta al giorno (stato.json), al primo avvio utile della sua finestra
+# (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 → 20:00–21:59, 22 → dalle 22:00; se la fascia 20 è stata
+# saltata, dopo le 22 il primo avvio fa quella e il successivo la 22): se un avvio è saltato, o ARPAV non ha ancora pubblicato il
+# bollettino atteso, ci pensa il successivo. Un avvio senza niente da fare si ferma dopo il controllo iniziale, in pochi
+# secondi. I cron partono solo dal ramo principale.
+# Attenzione: il cron di GitHub è "best effort", gli avvii arrivano in ritardo e molti vengono saltati, soprattutto a
+# inizio ora (dal 30/11 al 2/12/2026 ne è partito 1 su 16 e le fasce 13 e 20 non sono mai girate). Se manca qualche
+# fascia si può lanciare il workflow a mano o da un servizio esterno con l'API workflow_dispatch: vedi README.
 #
 # Protezioni:
 # - un ramo si crea da zero solo se non esiste davvero; se esiste ma non si riesce a scaricarlo il job si ferma;
@@ -31,12 +38,12 @@ name: Dati ARPAV e archivio previsioni
 
 on:
   schedule:
-    # 9, 13, 16, 20 ora italiana: d'inverno 8, 12, 15, 19 UTC; d'estate 7, 11, 14, 18 UTC
-    - cron: '1,11 7,8,11,12,14,15,18,19 * * *'
+    # 9, 13, 16, 20, 22 ora italiana = 8, 12, 15, 19, 21 UTC (ora solare); con l'ora legale: 7, 11, 14, 18, 20 UTC
+    - cron: '17,47 8,12,15,19,21 * * *'
   workflow_dispatch:
     inputs:
       fascia:
-        description: 'Fascia da eseguire subito (9, 13, 16 o 20); vuoto = quella dell’ora attuale'
+        description: 'Fascia da eseguire subito (9, 13, 16, 20 o 22); vuoto = quella dell’ora attuale'
         required: false
 
 permissions:
