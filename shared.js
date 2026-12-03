@@ -244,7 +244,19 @@ function fetchEnsembleFull({ lat, lon }) {
 // Same origin first (local test server, or a future Pages deployment that includes it), then GitHub raw.
 const DATI_BASES = ['dati/', 'https://raw.githubusercontent.com/JFadanni/meteo/dati/'];
 let datiBase = null;
+// After an update requested from the comparison page (aggiorna.js), the `dati` branch is read through the GitHub API
+// with the phone's token: raw.githubusercontent.com may serve a copy up to 5 minutes old.
+let datiApiToken = null;
+function parseDati(text, kind) {
+  if (kind === 'json') return JSON.parse(text);
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('XML non valido');
+  return doc;
+}
 async function getDati(path, kind = 'json') {
+  if (datiApiToken && typeof Aggiorna !== 'undefined') {
+    try { return parseDati(await Aggiorna.getDatiFile(path, { token: datiApiToken }), kind); } catch { /* the usual way below */ }
+  }
   const bases = datiBase ? [datiBase] : DATI_BASES;
   let err;
   for (const b of bases) {
@@ -252,10 +264,7 @@ async function getDati(path, kind = 'json') {
       const r = await fetch(b + path, { cache: 'no-store' });
       if (!r.ok) throw new Error(`${r.status} ${b + path}`);
       datiBase = b;
-      if (kind === 'json') return await r.json();
-      const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
-      if (doc.querySelector('parsererror')) throw new Error('XML non valido');
-      return doc;
+      return parseDati(await r.text(), kind);
     } catch (e) { err = e; }
   }
   throw err;

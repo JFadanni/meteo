@@ -13,6 +13,9 @@
 # 16 osservazioni + bollettino aggiornato alle 16 (l'ultimo del giorno: ARPAV non ne pubblica alle 20);
 # 20 previsione della sera per domani e verifica serale; 22 solo ultimo scarico delle osservazioni, senza calcoli.
 # Ogni fascia vale fino all'inizio della successiva.
+# Avvio dall'app (pagina di confronto, con un token personale salvato solo sul telefono): workflow_dispatch con
+# fascia=app quando i dati osservati hanno più di 2 ore. Fa la fascia dovuta se il cron l'ha saltata, se no scarica
+# solo le osservazioni (senza segnare fasce in stato.json).
 #
 # Avvii programmati (scelta del proprietario): solo alle 9, 13, 16, 20 e 22 ora italiana, ai minuti :17 e :47 (il secondo è
 # la riserva del primo; si evitano i minuti vicini all'inizio dell'ora, dove GitHub scarta più avvii), e nessun altro.
@@ -35,6 +38,7 @@
 # - se sul ramo principale non ci sono commit da più di 45 giorni il workflow si riabilita via API, così GitHub non lo
 #   sospende dopo 60 giorni senza attività (lo stesso metodo di keepalive-workflow, che lo fa solo quando serve).
 name: Dati ARPAV e archivio previsioni
+run-name: ${{ github.event.inputs.fascia == 'app' && 'Dati ARPAV (aggiornamento dall’app)' || 'Dati ARPAV e archivio previsioni' }}
 
 on:
   schedule:
@@ -43,7 +47,7 @@ on:
   workflow_dispatch:
     inputs:
       fascia:
-        description: 'Fascia da eseguire subito (9, 13, 16, 20 o 22); vuoto = quella dell’ora attuale'
+        description: 'Fascia da eseguire subito (9, 13, 16, 20 o 22); oss = solo osservazioni; app = come il cron, o solo osservazioni se la fascia è già fatta (avvio dall’app); vuoto = quella dell’ora attuale'
         required: false
 
 permissions:
