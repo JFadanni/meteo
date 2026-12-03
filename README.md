@@ -90,6 +90,14 @@ When reliability is low, the app says so and suggests the best alternative day.
 
 **From 20:00 the check always runs for tomorrow.** A check made earlier in the evening is provisional. After 20:00, when the 12 UTC runs are out, the app redoes it automatically and shows what changed. If the app is open at 20:00 it reloads by itself (again at 20:20), and it also reloads when brought back to the foreground with data from before 20:00 or older than 30 minutes. All the app's checks are kept on the phone (`serali`). The reference check is the latest one made after 20:00.
 
+**Updating the observations from the app.** The browser can't download the ARPAV station files itself, because `meteo.arpa.veneto.it` sends no CORS headers. And GitHub's cron often skips runs. So the comparison page can ask GitHub to run the data job (`aggiorna.js`):
+- **When:** on opening the page, if the main station's last observation is more than 2 hours old. The ⟳ button asks anyway.
+- **Limits:** at most one automatic request every 20 minutes and one manual request every 3 minutes, counted from this phone (`localStorage`).
+- **What runs:** `workflow_dispatch` with `fascia=app`. `tools/archivia.py` runs the due slot if the cron missed it (exactly what the cron would have done, including the 20:00 evening check), otherwise it downloads observations only and leaves `stato.json` alone. If the due slot is 20, it downloads observations too.
+- **After the run:** the page follows the run (about a minute), then re-reads the `dati` branch through the GitHub API, which avoids the 5-minute cache of `raw.githubusercontent.com`. If anything fails, the page keeps the data it already has and says so.
+- **Token:** the request needs a personal GitHub token, pasted once on the page (*Aggiornamento dei dati osservati*) and kept only in that browser's `localStorage`, never in the code. Create it at <https://github.com/settings/personal-access-tokens/new> as a fine-grained token, owner `JFadanni`, *Only select repositories* → `meteo`, with repository permissions **Actions: Read and write** and **Contents: Read-only** (Metadata read-only is added automatically). With it, someone can only start, cancel and read this repository's workflow runs and read its public files. Revoke it at <https://github.com/settings/personal-access-tokens> when needed.
+- **Same-origin caveat:** every GitHub Pages site of the same account shares the origin `jfadanni.github.io`, so they can read each other's `localStorage`.
+
 **Server check at 20:00.** The 20:00 slot of the data job runs `tools/verifica_serale.js` (Node, with the same `core.js`) on the forecast it has just archived. It covers every locality, with the load and setup set for it, and runs even if the app is never opened.
 - The full result goes to the archive (`sera/verifica_<locality>.json`).
 - A summary goes to the public branch (`verifica/<day>.json`, last 7 days), and the app shows it next to its own check.
@@ -143,6 +151,8 @@ A day's folder therefore holds everything needed to compare forecast and outcome
 | `test/core.test.js` | Drying-physics tests: `node test/core.test.js` |
 | `test/verifica.test.js` | Comparison and evening-check tests: `node test/verifica.test.js` |
 | `test/verifica_serale.test.js` | Server evening-check helpers (ARPAV XML parsing): `node test/verifica_serale.test.js` |
+| `aggiorna.js` | On-demand update of the observations: when to ask, `workflow_dispatch` and following the run (no DOM) |
+| `test/aggiorna.test.js` | 2-hour rule, dispatch and errors with a fake GitHub API: `node test/aggiorna.test.js` |
 | `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
 | `app.js` | Main page UI and the evening check card |
 | `confronto.html`, `confronto.js` | Forecast vs observed page |

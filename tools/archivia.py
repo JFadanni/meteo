@@ -15,6 +15,9 @@ finestra (9 → 9:00–12:59, 13 → 13:00–15:59, 16 → 16:00–19:59, 20 →
       quello delle 16 (ARPAV non pubblica niente tra le 16 e le 9 del giorno dopo): si scarica qui solo se manca
   22  solo osservazioni ARPAV (ultimo scarico del giorno): nessuna previsione, nessun bollettino, nessun calcolo.
       Se la fascia 20 è stata saltata, il primo giro dopo le 22 fa quella, e il successivo la 22
+Fuori dal cron: --fascia oss scarica solo le osservazioni, a qualsiasi ora, senza segnare fasce; --fascia app (avvio
+dall'app quando i dati osservati hanno più di 2 ore) esegue la fascia dovuta se non è ancora stata fatta, come il cron,
+se no solo le osservazioni; se la fascia dovuta è la 20 scarica anche le osservazioni.
 Le fasce 13 e 16 restano da fare finché ARPAV non ha pubblicato il bollettino atteso: il giro successivo della stessa
 finestra riprova (ogni fascia ha un avvio di riserva 10 minuti dopo, anche perché GitHub salta molti avvii programmati).
 
@@ -35,7 +38,7 @@ Località: al massimo 5, in tools/localita.json o nella variabile d'ambiente BUC
   {"localita": [{"nome": "Padova", "lat": 45.41, "lon": 11.88}, ...]}
 Per ognuna si archiviano le osservazioni delle stazioni ARPAV più vicine e le previsioni nel punto (coordinate a 0,01°).
 
-Uso:  python3 tools/archivia.py --out dati [--fascia 9|13|16|20|22] [--forza] [--localita FILE] [--segnala FILE] [--controlla]
+Uso:  python3 tools/archivia.py --out dati [--fascia 9|13|16|20|22|oss|app] [--forza] [--localita FILE] [--segnala FILE] [--controlla]
 """
 import argparse
 import concurrent.futures as cf
@@ -667,14 +670,30 @@ def fascia_da_eseguire(now_local, fatto):
     return 20 if f == 22 and 20 not in fatto else f
 
 
+def scegli_fascia(richiesta, now_local, fatto):
+    """Cosa eseguire. richiesta: None (cron: la fascia dell'ora), '9'…'22' (a mano), 'oss' (solo osservazioni, a
+    qualsiasi ora, senza segnare fasce) o 'app' (avvio dall'app quando i dati osservati sono vecchi: la fascia dovuta se
+    non è ancora stata fatta, come avrebbe fatto il cron, se no solo le osservazioni)."""
+    if richiesta is None:
+        return fascia_da_eseguire(now_local, fatto)
+    if richiesta == 'app':
+        f = fascia_da_eseguire(now_local, fatto)
+        return f if f is not None and f not in fatto else 'oss'
+    return richiesta if richiesta == 'oss' else int(richiesta)
+
+
 def da_fare(stato, oggi, fascia, forza):
+    if fascia == 'oss':
+        return True
     return fascia is not None and (forza or fascia not in stato.get(oggi, []))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', default='dati')
-    ap.add_argument('--fascia', type=int, choices=FASCE, help='forza una fascia (default: dall’ora attuale)')
+    ap.add_argument('--fascia', choices=[str(f) for f in FASCE] + ['oss', 'app'],
+                    help='forza una fascia (default: dall’ora attuale); oss = solo osservazioni; '
+                    'app = la fascia dovuta se non ancora fatta, se no solo osservazioni (avvio dall’app)')
     ap.add_argument('--forza', action='store_true', help='esegui anche se la fascia è già stata fatta oggi')
     ap.add_argument('--localita', default=os.path.join(HERE, 'localita.json'),
                     help='file JSON delle località di interesse (max 5); la variabile BUCATO_LOCALITA ha la precedenza')
@@ -691,7 +710,7 @@ def main():
     stato_p = os.path.join(a.out, 'stato.json')
     stato = read_json(stato_p, {})
     fatto = stato.get(oggi, [])
-    fascia = a.fascia or fascia_da_eseguire(loc, fatto)
+    fascia = scegli_fascia(a.fascia, loc, fatto)
     if a.controlla:
         si = da_fare(stato, oggi, fascia, a.forza)
         print(f'{loc:%Y-%m-%d %H:%M} — fascia {fascia}: ' + ('da eseguire' if si else 'niente da fare' if fascia else 'prima delle 9'))
@@ -711,11 +730,17 @@ def main():
     completa = True        # False = dati salvati, ma la fascia va ripetuta al prossimo giro della sua finestra
     if a.privato:
         trasferisci(a.out, a.privato)
-    if fascia == 20:
-        # niente stazioni alle 20: le stazioni di ogni località sono quelle scelte nell'ultima raccolta
-        pub = {l['slug']: l for l in read_json(os.path.join(a.out, 'obs', 'stazioni.json'), {}).get('localita', [])}
-        for l in localita:
-            l.update({k: pub[l['slug']][k] for k in ('z', 'stazioni') if l['slug'] in pub})
+    if fascia == 'oss':
+        raccogli_osservazioni(a.out, now, localita, a.privato)
+    elif fascia == 20:
+        if a.fascia == 'app':
+            # avviata dall'app perché i dati osservati erano vecchi: anche le stazioni, prima della previsione
+            localita = raccogli_osservazioni(a.out, now, localita, a.privato)
+        else:
+            # niente stazioni alle 20: le stazioni di ogni località sono quelle scelte nell'ultima raccolta
+            pub = {l['slug']: l for l in read_json(os.path.join(a.out, 'obs', 'stazioni.json'), {}).get('localita', [])}
+            for l in localita:
+                l.update({k: pub[l['slug']][k] for k in ('z', 'stazioni') if l['slug'] in pub})
         domani = (loc + dt.timedelta(days=1)).strftime('%Y-%m-%d')
         archivia_previsione(a.out, 'sera', domani, localita, now, a.privato)
     else:
@@ -728,7 +753,9 @@ def main():
 
     if a.privato:
         vetrina(a.out, a.privato, oggi)
-    if completa:
+    if fascia == 'oss':
+        pass                                    # solo osservazioni: nessuna fascia da segnare
+    elif completa:
         stato[oggi] = sorted(set(fatto) | {fascia})
     else:
         print(f'  fascia {fascia} da ripetere: ARPAV non ha ancora pubblicato il bollettino atteso')

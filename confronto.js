@@ -37,7 +37,8 @@ function setStatus(msg, warn = false) {
   const s = $('#status'); s.textContent = msg; s.hidden = !msg; s.classList.toggle('warn', warn);
 }
 
-async function load() {
+// force: tasto ⟳ (chiede l'aggiornamento dei dati osservati anche se hanno meno di 2 ore)
+async function load({ force = false } = {}) {
   $('#place').textContent = view.name;
   setStatus('Caricamento…');
   const now = new Date();
@@ -58,6 +59,8 @@ async function load() {
   let obs = null;
   try { obs = await fetchObs(view); } catch { /* shown below */ }
   renderPlaces(obs);
+  lastObs = obs;
+  maybeUpdate(obs, force);                              // in background: la pagina si ricarica quando ha finito
 
   const warn = [];
   if (!ok(eve)) warn.push('previsione delle 20 di ieri non disponibile');
@@ -144,7 +147,12 @@ function renderSummary(c, { obs, eve, arpav, missing = [] }, ctx) {
         same(p.wind, p.main) ? null : stationLine('Vento', p.wind)));
     }
     box.append(el('p', { class: 'muted small' }, c.lastObs ? `Osservazioni fino alle ${obsUntil(c)}` : ctx.noObs,
-      ctx.isToday ? ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13, 16 e 22)` : ', stesse stazioni di oggi'));
+      ctx.isToday ? ` · scaricate da ARPAV alle ${hhmm(obs.updated)}${dayOf(obs.updated) !== c.date ? ` del ${dateShort(dayOf(obs.updated))}` : ''}` +
+        ` (alle 9, 13, 16, 20 e 22${ghConf.get().token ? ', o da qui se hanno più di 2 ore' : ''})` : ', stesse stazioni di oggi'));
+    const age = Aggiorna.ageHours(p.main.ultimo);
+    if (ctx.isToday && age > 3) {
+      box.append(el('p', { class: 'small warn-text' }, `⚠ L’ultima osservazione della stazione ha ${fmtAge(age)}.`));
+    }
   }
   if (missing.length) box.append(el('p', { class: 'small warn-text' }, `Non disponibili: ${missing.join(', ')}. Le sezioni qui sotto mostrano il resto.`));
   box.append(arpavLine(arpav, c.date, ctx) || '');
@@ -459,5 +467,99 @@ function renderPlaces(obs) {
   box.replaceChildren(chips, det);
 }
 
-$('#refresh').addEventListener('click', () => load());
+// ---------------- aggiornamento dei dati osservati a richiesta (aggiorna.js) ----------------
+// Token personale di GitHub e ultima richiesta, solo su questo telefono.
+const LS_GH = 'bucato.github';
+const ghConf = {
+  get() { return store.get(LS_GH) || {}; },
+  set(v) { store.set(LS_GH, { ...this.get(), ...v }); },
+  clear() { store.set(LS_GH, {}); },
+};
+const dayOf = iso => Core.todayYMD(new Date(iso));
+function fmtAge(h) {
+  if (!Number.isFinite(h)) return 'età sconosciuta';
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} minuti`;
+  if (h < 48) { const n = Math.round(h); return `${n} ${n === 1 ? 'ora' : 'ore'}`; }
+  return `${Math.round(h / 24)} giorni`;
+}
+function showAgg(parts, warn = false) {
+  const s = $('#agg');
+  if (!parts) { s.hidden = true; return; }
+  s.replaceChildren(...[].concat(parts)); s.hidden = false; s.classList.toggle('warn', warn);
+}
+let lastObs = null, updating = false;
+async function maybeUpdate(obs, force) {
+  if (updating || !obs?.pick?.main) return;               // località non archiviata: niente da aggiornare
+  const conf = ghConf.get();
+  const d = Aggiorna.decide({ lastKey: obs.pick.main.ultimo, lastDispatch: conf.lastDispatch, force, token: conf.token });
+  if (!d.go) {
+    if (force && d.why === 'token') showAgg('Per scaricare subito i dati osservati serve un token di GitHub: vedi “Aggiornamento dei dati osservati” in fondo alla pagina.');
+    else if (force && d.why === 'appena-chiesto') showAgg('Aggiornamento dei dati osservati già chiesto pochi minuti fa.');
+    return;
+  }
+  updating = true;
+  ghConf.set({ lastDispatch: Date.now() });
+  const perche = d.why === 'tasto' ? 'Aggiornamento dei dati osservati' : `I dati osservati hanno ${fmtAge(d.age)}: aggiornamento`;
+  const link = url => (url ? [' · ', el('a', { href: url, target: '_blank', rel: 'noopener' }, 'vedi su GitHub')] : []);
+  try {
+    const r = await Aggiorna.run({
+      token: conf.token,
+      onStep: (step, x = {}) => showAgg([`⏳ ${perche} ${step === 'avvio' ? 'chiesto a GitHub…' : step === 'in-coda' ? 'in coda su GitHub…' : 'in corso (circa un minuto)…'}`, ...link(x.url)]),
+    });
+    ghConf.set({ last: { at: new Date().toISOString(), esito: 'ok', url: r.url } });
+    datiApiToken = conf.token;                            // rilegge il ramo dati senza cache
+    showAgg(['✓ Dati osservati aggiornati', ...link(r.url)]);
+    setTimeout(() => showAgg(null), 15e3);
+    updating = false;
+    load();
+  } catch (e) {
+    ghConf.set({ last: { at: new Date().toISOString(), esito: e.message, url: null } });
+    showAgg(`Aggiornamento non riuscito: ${e.message}. Restano i dati già scaricati.`, true);
+  } finally {
+    updating = false;
+    renderGhSettings();
+  }
+}
+
+function renderGhSettings(note) {
+  const box = $('#gh-set');
+  const conf = ghConf.get();
+  const msg = note ? el('p', { class: `small ${note.warn ? 'warn-text' : ''}` }, note.text) : null;
+  const last = conf.last ? el('p', { class: 'muted small' }, `Ultima richiesta: ${new Date(conf.last.at).toLocaleString('it-IT', { timeZone: Core.TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, `,
+    conf.last.esito === 'ok' ? 'riuscita' : `non riuscita (${conf.last.esito})`,
+    conf.last.url ? [' · ', el('a', { href: conf.last.url, target: '_blank', rel: 'noopener' }, 'vedi su GitHub')] : []) : null;
+  const intro = el('p', { class: 'small' }, 'I dati delle stazioni li scarica da ARPAV un lavoro automatico su GitHub, alle 9, 13, 16, 20 e 22, che però a volte salta. ' +
+    'Se all’apertura di questa pagina hanno più di 2 ore, la pagina può chiedere a GitHub di scaricarli subito (ci vuole circa un minuto). ' +
+    'Il tasto ⟳ lo chiede anche prima. Serve un token personale di GitHub, che resta solo su questo telefono.');
+  let body;
+  if (conf.token) {
+    body = [el('p', { class: 'small' }, `Token salvato (…${conf.token.slice(-4)}).`), last, el('div', { class: 'export' },
+      el('button', { type: 'button', onclick: async () => {
+        try { const r = await Aggiorna.check({ token: conf.token }); renderGhSettings({ text: `✓ Token valido; il workflow è ${r.state === 'active' ? 'attivo' : r.state}.` }); }
+        catch (e) { renderGhSettings({ text: `✗ ${e.message}.`, warn: true }); }
+      } }, 'Prova il token'), ' ',
+      el('button', { type: 'button', onclick: () => maybeUpdate(lastObs, true) }, 'Aggiorna adesso'), ' ',
+      el('button', { type: 'button', class: 'linkish', onclick: () => { ghConf.clear(); datiApiToken = null; renderGhSettings({ text: 'Token tolto da questo telefono (su GitHub resta valido finché non lo revochi).' }); } }, 'Togli il token'))];
+  } else {
+    const input = el('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Token di GitHub' });
+    body = [el('div', { class: 'export' }, input, ' ', el('button', { type: 'button', onclick: async () => {
+      const token = input.value.trim();
+      if (!/^(github_pat_|ghp_)\w{20,}$/.test(token)) { renderGhSettings({ text: 'Questo non sembra un token di GitHub (inizia con github_pat_).', warn: true }); return; }
+      try { await Aggiorna.check({ token }); }
+      catch (e) { if (e.code === 'token') { renderGhSettings({ text: `✗ ${e.message}: non salvato.`, warn: true }); return; } }
+      ghConf.set({ token });
+      renderGhSettings({ text: '✓ Token salvato su questo telefono.' });
+    } }, 'Salva')),
+    el('p', { class: 'muted small' }, 'Come crearlo: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token; ',
+      'Repository access: solo meteo; permessi: Actions “Read and write” e Contents “Read-only”. ',
+      el('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener' }, 'Crea il token')),
+    last];
+  }
+  box.hidden = false;
+  box.replaceChildren(...kids(el('h2', {}, 'Aggiornamento dei dati osservati'), intro, msg, ...body,
+    el('p', { class: 'muted small' }, 'Con questo token si possono solo avviare, fermare e leggere i lavori automatici del repository meteo (e leggerne i file, già pubblici). Si revoca da GitHub in qualsiasi momento.')));
+}
+
+$('#refresh').addEventListener('click', () => load({ force: true }));
+renderGhSettings();
 load();

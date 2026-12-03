@@ -1,7 +1,7 @@
 // Service worker: cache the app shell so it opens offline; forecasts are always fetched live
 // (the app keeps the last forecast in localStorage as an offline fallback).
-const CACHE = 'bucato-v11';
-const SHELL = ['./', 'index.html', 'confronto.html', 'style.css', 'core.js', 'shared.js', 'app.js', 'confronto.js', 'manifest.webmanifest',
+const CACHE = 'bucato-v12';
+const SHELL = ['./', 'index.html', 'confronto.html', 'style.css', 'core.js', 'shared.js', 'app.js', 'confronto.js', 'aggiorna.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
