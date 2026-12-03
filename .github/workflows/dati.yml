@@ -35,14 +35,16 @@
 # - un ramo si crea da zero solo se non esiste davvero; se esiste ma non si riesce a scaricarlo il job si ferma;
 # - nessun file può sparire dall'archivio (dal pubblico solo se è già nel privato);
 # - prima si salva il privato, poi il pubblico; il ramo pubblico si sovrascrive con --force-with-lease;
-# - se sul ramo principale non ci sono commit da più di 45 giorni il workflow si riabilita via API, così GitHub non lo
-#   sospende dopo 60 giorni senza attività (lo stesso metodo di keepalive-workflow, che lo fa solo quando serve).
+# - dopo 45 giorni senza commit sul ramo principale un avviso ricorda che a 60 GitHub sospende gli avvii programmati
+#   (si riattivano dalla scheda Actions; niente riattivazione via API col token del bot, vedi l'ultimo passo).
 name: Dati ARPAV e archivio previsioni
 run-name: ${{ github.event.inputs.fascia == 'app' && 'Dati ARPAV (aggiornamento dall’app)' || 'Dati ARPAV e archivio previsioni' }}
 
 on:
   schedule:
-    # 9, 13, 16, 20, 22 ora italiana = 8, 12, 15, 19, 21 UTC (ora solare); con l'ora legale: 7, 11, 14, 18, 20 UTC
+    # 9, 13, 16, 20, 22 ora italiana = 8, 12, 15, 19, 21 UTC (ora solare); con l'ora legale: 7, 11, 14, 18, 20 UTC.
+    # GitHub esegue gli avvii programmati a nome di chi ha modificato per ultimo questa riga: il commit che la cambia
+    # deve essere di un account con accesso in scrittura al repository (un autore sconosciuto o senza permessi = nessun avvio).
     - cron: '17,47 8,12,15,19,21 * * *'
   workflow_dispatch:
     inputs:
@@ -52,7 +54,7 @@ on:
 
 permissions:
   contents: write
-  actions: write        # solo per riabilitare il workflow (keepalive)
+  actions: read
 
 concurrency:
   group: dati
@@ -113,11 +115,25 @@ jobs:
         if: steps.controllo.outputs.da_fare == 'true' && env.PRIVATO == 'true'
         env:
           CHIAVE: ${{ secrets.ARCHIVIO_SSH_KEY }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$CHIAVE" > ~/.ssh/archivio && chmod 600 ~/.ssh/archivio
-          # chiavi pubbliche ufficiali di github.com, dall'API meta
-          curl -fsS https://api.github.com/meta | python3 -c "import json,sys; print('\n'.join('github.com ' + k for k in json.load(sys.stdin)['ssh_keys']))" > ~/.ssh/known_hosts
+          # chiavi pubbliche ufficiali di github.com dall'API meta, col token del workflow (le chiamate anonime dai runner
+          # finiscono spesso nel limite di 60 all'ora per indirizzo IP e ricevono 403); se l'API non risponde, quelle fissate
+          # qui sotto (impronte SHA256 pubblicate da GitHub: ED25519 +DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU,
+          # ECDSA p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM, RSA uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s)
+          META=$(curl -fsS --retry 3 -H "Authorization: Bearer ${TOKEN}" https://api.github.com/meta || true)
+          if printf '%s' "$META" | python3 -c "import json,sys; print('\n'.join('github.com ' + k for k in json.load(sys.stdin)['ssh_keys']))" > ~/.ssh/known_hosts 2>/dev/null \
+             && [ -s ~/.ssh/known_hosts ]; then
+            echo "Chiavi di github.com dall'API meta."
+          else
+            echo "::warning::API meta di GitHub non disponibile: uso le chiavi di github.com fissate nel workflow."
+            printf '%s\n' \
+              'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+              'github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=' \
+              'github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=' > ~/.ssh/known_hosts
+          fi
           SSHCMD="ssh -i $HOME/.ssh/archivio -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           echo "GIT_SSH_COMMAND=$SSHCMD" >> "$GITHUB_ENV"
           export GIT_SSH_COMMAND="$SSHCMD"
@@ -219,20 +235,19 @@ jobs:
           # sovrascrive il ramo solo se è ancora quello scaricato all'inizio (vuoto = non deve esistere)
           git push -q --force-with-lease="dati:${DATI_HEAD}" "$URL" dati
 
-      - name: Tieni attivo il workflow
+      - name: Promemoria attività del repository
         if: always()
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # GitHub sospende i workflow programmati dopo 60 giorni senza attività nel repository;
-          # riabilitarlo via API azzera il conteggio. Lo si fa solo quando serve (ultimo commit del ramo principale
-          # più vecchio di 45 giorni), come keepalive-workflow. Un errore qui non deve far fallire il job.
+          # GitHub sospende i workflow programmati dopo 60 giorni senza attività nel repository (e manda una mail): basta
+          # riattivarlo dalla scheda Actions. Non lo si riattiva più via API col token del workflow: il 1/12/2026 quella
+          # chiamata ha coinciso con lo stop di tutti gli avvii programmati (che sono legati a un account, non al bot).
           ULTIMO=$(git log -1 --format=%ct 2>/dev/null || echo 0)
           GIORNI=$(( ( $(date +%s) - ULTIMO ) / 86400 ))
-          if [ "$GIORNI" -lt 45 ]; then echo "Ultimo commit $GIORNI giorni fa: niente da fare."; exit 0; fi
-          curl -sS -o /dev/null -w "keepalive: HTTP %{http_code}\n" -X PUT \
-            -H "Authorization: Bearer ${TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/dati.yml/enable" || true
+          if [ "$GIORNI" -ge 45 ]; then
+            echo "::warning::Nessun commit sul ramo principale da $GIORNI giorni: dopo 60 GitHub sospende gli avvii programmati. Se succede, riattiva il workflow dalla scheda Actions."
+          else
+            echo "Ultimo commit $GIORNI giorni fa."
+          fi
 
       - name: Cancella la chiave
         if: always()
