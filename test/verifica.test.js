@@ -124,5 +124,26 @@ const fogDay = Core.analyse({ det: fogDet, sun: sunJson, lat, now: NOW, load: 'l
 const fog = Core.eveningCheck({ day: fogDay, ensFull: parsedAgree, setup, lat });
 check('models split on morning fog → flagged', fog.reasons.some(r => r.k === 'fog' && r.sev >= 1), `share ${fog.fog.share.toFixed(2)}`);
 
+// ---- yesterday's comparison on the comparison page: shown until 12:00 local time, then only today ----
+check('11:59 in winter → yesterday shown', Core.showYesterday(new Date('2026-12-03T10:59:00Z')) === true);
+check('12:00 in winter → only today', Core.showYesterday(new Date('2026-12-03T11:00:00Z')) === false);
+check('11:59 in summer → yesterday shown', Core.showYesterday(new Date('2027-07-03T09:59:00Z')) === true);
+check('12:00 in summer → only today', Core.showYesterday(new Date('2027-07-03T10:00:00Z')) === false);
+check('00:30 → yesterday shown', Core.showYesterday(new Date('2026-12-02T23:30:00Z')) === true);
+
+// ---- compareToday for a past day (`date`): the same result as on that day, and the whole day once observed ----
+const NEXT_MORNING = new Date('2026-12-01T09:30:00Z');              // 10:30 of the following day
+const cmpPast = Core.compareToday({ obs, det, evening: det, sun: sunJson, lat, load: 'leggero', setup: { site: 'aperto' }, now: NEXT_MORNING, date: '2026-11-30' });
+check('past day: same date, observed hours and errors as on the day itself', cmpPast.date === '2026-11-30' && cmpPast.lastObs === cmp.lastObs &&
+  Math.abs(cmpPast.stats.T.now.bias - cmp.stats.T.now.bias) < 1e-9 && cmpPast.drying.obs.dryFrac === cmp.drying.obs.dryFrac);
+const fullKeys = keys.slice(1, 25);                                  // 2026-11-30T01:00 … 2026-12-01T00:00
+const obsFull = Core.obsByHour({ main: { id: 234, time: [...fullKeys, ...keys.slice(25, 30)], T: [...fullKeys, ...keys.slice(25, 30)].map(k => sky(k).T - 1),
+  RH: [...fullKeys, ...keys.slice(25, 30)].map(k => sky(k).RH + 10), P: [...fullKeys, ...keys.slice(25, 30)].map(() => 0) },
+  sun: { id: 111, time: fullKeys, SW: fullKeys.map(k => sky(k).ghi) }, wind: null });
+const cmpFull = Core.compareToday({ obs: obsFull, det, evening: det, sun: sunJson, lat, load: 'leggero', setup: { site: 'aperto' }, now: NEXT_MORNING, date: '2026-11-30' });
+check('whole past day: observations up to 24:00, next day ignored', cmpFull.lastObs === '2026-12-01T00:00' && cmpFull.rows.length === 24 && cmpFull.rain.n === 24);
+check('whole past day: drying over the whole window', cmpFull.drying.obs.until === cmpFull.window.end || cmpFull.drying.obs.dryAt != null,
+  `until ${cmpFull.drying.obs.until}, end ${cmpFull.window.end}, dryAt ${cmpFull.drying.obs.dryAt}`);
+
 console.log(failed ? `\n${failed} test falliti` : '\nall tests passed');
 if (failed && typeof process !== 'undefined') process.exit(1);

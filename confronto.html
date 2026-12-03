@@ -28,12 +28,17 @@
     <section id="summary" class="cmp-card"><p class="muted">Caricamento…</p></section>
     <section id="drying" class="cmp-card" hidden></section>
     <section id="charts" class="cmp-card" hidden></section>
+    <div id="ieri" hidden>
+      <section id="summary-ieri" class="cmp-card"></section>
+      <section id="drying-ieri" class="cmp-card" hidden></section>
+      <section id="charts-ieri" class="cmp-card" hidden></section>
+    </div>
     <section id="evolution" class="cmp-card" hidden></section>
     <section id="history" class="cmp-card" hidden></section>
 
     <details class="method">
       <summary>Da dove vengono i dati</summary>
-      <p><b>Osservato</b>: stazioni della rete meteorologica ARPAV (dati automatici, non ancora validati), aggiornati alle 9, alle 13 e alle 16.
+      <p><b>Osservato</b>: stazioni della rete meteorologica ARPAV (dati automatici, non ancora validati), aggiornati alle 9, alle 13, alle 16 e alle 22.
         Si usa la stazione più vicina che misura temperatura e umidità, pesando anche la differenza di quota (10 m contano come 1 km).
         Se non misura sole o vento, quelli vengono da un’altra stazione entro 30 km. Il vento è riportato a 10 m di altezza.
         Le ore sono quelle italiane; la pioggia delle 14 è quella caduta tra le 13 e le 14.</p>
@@ -41,6 +46,9 @@
         (Open-Meteo, archivio delle singole corse), con il bollettino ARPAV della sera prima salvato dall’archivio automatico:
         quello emesso alle 13 e aggiornato alle 16, l’ultimo della giornata (ARPAV non pubblica bollettini alle 20).
         <b>Previsione attuale</b>: le ultime corse. In entrambe è la media dei modelli con gli stessi pesi usati dall’app.</p>
+      <p><b>Ieri</b>: la mattina, fino alle 12, la pagina mostra anche il confronto di tutta la giornata di ieri, con le stesse
+        stazioni: la previsione delle 20 dell’altro ieri e la <b>previsione più recente</b>, cioè le ultime corse che coprivano
+        ieri (Open-Meteo, giorni passati), quasi un’analisi. Dopo le 12 resta solo oggi.</p>
       <p><b>Asciugatura</b>: stesso calcolo della pagina principale, ma usando solo la radiazione globale, l’unica che le stazioni
         misurano, in tutte e tre le colonne, così il confronto è alla pari.</p>
       <p><b>Archivio per la taratura</b>: per le località di interesse (al massimo 5, da scegliere in cima a questa pagina) ogni giorno

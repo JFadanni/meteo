@@ -43,8 +43,7 @@ async function loadVerifiche() {
       const v = await fetchVerifica20(d, loc);
       if (!v) return;
       verifiche20[d] = v;
-      hist.set(d, 'auto20', { at: v.emessa, score: v.score, rel: v.rel, R: v.R, pSame: v.ens?.pSame ?? null, q10: v.ens?.q10, q90: v.ens?.q90,
-        verdetto: v.verdetto, carico: v.carico, cat: Core.category(v.score) });
+      hist.set(d, 'auto20', auto20Record(v));
     } catch { /* not computed yet, or location not archived */ }
   }));
   if (lastRender) render(...lastRender);

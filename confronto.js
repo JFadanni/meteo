@@ -1,15 +1,33 @@
-// confronto.js — "Previsto e osservato": today at the nearest ARPAV station vs the current forecast and the one
-// issued at 20:00 the evening before; how the forecast for today evolved; history of the evening checks.
+// confronto.js — "Previsto e osservato": today (and, in the morning until Core.YESTERDAY_UNTIL, yesterday) at the
+// nearest ARPAV station vs the current forecast and the one issued at 20:00 the evening before; how the forecast for
+// today evolved; history of the evening checks.
 'use strict';
 
-const SERIES = {
-  obs: { label: 'Osservato', cls: 's-obs' },
-  now: { label: 'Previsione attuale', cls: 's-now' },
-  eve: { label: 'Previsione delle 20 di ieri', cls: 's-eve' },
+const SERIES = { obs: { cls: 's-obs' }, now: { cls: 's-now' }, eve: { cls: 's-eve' } };
+// The two days the page can compare. Same sections and charts, different labels and containers.
+const DAY_CTX = {
+  oggi: {
+    title: 'Oggi', isToday: true, ids: { summary: 'summary', drying: 'drying', charts: 'charts' },
+    label: { obs: 'Osservato', now: 'Previsione attuale', eve: 'Previsione delle 20 di ieri' },
+    short: { now: 'attuale', eve: 'ieri sera' }, col: { now: 'att.', eve: 'ieri' },
+    eveLong: 'previsione delle 20 di ieri', arpWhen: 'delle 16 di ieri', laundry: 'Il bucato oggi', noObs: 'Ancora nessuna osservazione per oggi',
+  },
+  ieri: {
+    title: 'Ieri', isToday: false, ids: { summary: 'summary-ieri', drying: 'drying-ieri', charts: 'charts-ieri' },
+    label: { obs: 'Osservato', now: 'Previsione più recente', eve: 'Previsione delle 20 dell’altro ieri' },
+    short: { now: 'più recente', eve: 'altro ieri sera' }, col: { now: 'rec.', eve: 'a.ieri' },
+    eveLong: 'previsione delle 20 dell’altro ieri', arpWhen: 'delle 16 dell’altro ieri', laundry: 'Il bucato ieri', noObs: 'Nessuna osservazione di ieri',
+  },
 };
 const fmt = (x, nd = 0, u = '') => (x == null || !Number.isFinite(x) ? '–' : `${x.toFixed(nd).replace('.', ',').replace(/^-/, '−')}${u}`);
-const signed = (x, nd = 0, u = '') => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(nd).replace('.', ',')}${u}`);
+const signed = (x, nd = 0, u = '') => {
+  if (x == null) return '–';
+  const r = Math.abs(x).toFixed(nd);                  // sign of the rounded value: no "−0"
+  return `${Number(r) === 0 ? '±' : x > 0 ? '+' : '−'}${r.replace('.', ',')}${u}`;
+};
 const hhmm = iso => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: Core.TZ });
+// last observed hour of a comparison: the key of the hour ending at midnight belongs to the next day → "24:00"
+const obsUntil = c => (c.lastObs ? (c.lastObs.startsWith(c.date) ? c.lastObs.slice(11, 16) : '24:00') : null);
 
 // The page shows either the app's location or one of the localities of interest.
 let view = { ...loc };
@@ -22,14 +40,18 @@ function setStatus(msg, warn = false) {
 async function load() {
   $('#place').textContent = view.name;
   setStatus('Caricamento…');
-  const today = Core.todayYMD();
+  const now = new Date();
+  const today = Core.todayYMD(now), ieri = Core.addDays(today, -1);
+  const withIeri = Core.showYesterday(now);             // fino alle 12 anche il confronto di ieri
   const nz = Core.nearestZone(view.lat, view.lon);
   const zone = view.zoneId ? Core.ZONES.find(z => z.id === view.zoneId) : nz.zone;
   const inVeneto = view.zoneId || nz.distKm < 70;
+  const arpavOf = d => (inVeneto ? fetchArpav(zone.id, evenArchivePath(d)) : Promise.reject(new Error('fuori dal Veneto')));
+  const past = { pastDays: withIeri ? 1 : 0 };          // la previsione e il sole di ieri
 
-  const [det, sun, eve, arpEve] = await Promise.allSettled([
-    fetchDeterministic(view), fetchSun(view), fetchEveningRuns(view, today),
-    inVeneto ? fetchArpav(zone.id, evenArchivePath(today)) : Promise.reject(new Error('fuori dal Veneto')),
+  const [det, sun, eve, arpEve, ver20, eveY, arpEveY] = await Promise.allSettled([
+    fetchDeterministic(view, past), fetchSun(view, past), fetchEveningRuns(view, today), arpavOf(today), fetchVerifica20(today, view),
+    withIeri ? fetchEveningRuns(view, ieri) : null, withIeri ? arpavOf(ieri) : null,
   ]);
   const ok = r => (r.status === 'fulfilled' ? r.value : null);
   if (!ok(det)) return setStatus('Impossibile caricare le previsioni. Controlla la connessione e riprova.', true);
@@ -45,29 +67,55 @@ async function load() {
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
 
   const detP = Core.parseDeterministic(ok(det));
+  const common = { obs: obs?.map || new Map(), det: detP, sun: ok(sun), lat: view.lat, load: loadType, setup, now };
   const eveP = ok(eve) ? Core.parseDeterministic(ok(eve).json) : null;
-  const cmp = Core.compareToday({ obs: obs?.map || new Map(), det: detP, evening: eveP, sun: ok(sun), lat: view.lat, load: loadType, setup });
+  const cmp = Core.compareToday({ ...common, evening: eveP });
 
   // the forecast for today as it stood at 20:00 yesterday, through the same scoring as the main page
   let eveDay = null;
   if (eveP) {
-    const at = Core.localToUTC(Core.addDays(today, -1), Core.EVENING_HOUR);
+    const at = Core.localToUTC(ieri, Core.EVENING_HOUR);
     eveDay = Core.analyse({ det: eveP, sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: view.lat, now: at }).days[1];
   }
-  const nowDay = Core.analyse({ det: detP, sun: ok(sun), load: loadType, setup, lat: view.lat }).days[0];
+  const nowDay = Core.analyse({ det: detP, sun: ok(sun), load: loadType, setup, lat: view.lat, now }).days[0];
 
-  // outcome of the day, for the history (and the calibration): observed drying and model errors
-  if (cmp.drying.obs && isAppLocation()) {             // the local history belongs to the app's own location
-    hist.set(today, 'esito', { at: new Date().toISOString(), station: obs.pick.main.id, until: cmp.drying.obs.until,
-      dryFrac: round2(cmp.drying.obs.dryFrac), dryAt: round2(cmp.drying.obs.dryAt), rain: round2(cmp.rain?.obs),
-      biasT: round2(cmp.stats.T?.eve?.bias), biasRH: round2(cmp.stats.RH?.eve?.bias), load: loadType });
+  // the server's evening check for today (issued yesterday at 20:00): kept in the history of the app's location
+  if (ok(ver20) && isAppLocation()) hist.set(today, 'auto20', auto20Record(ok(ver20)));
+
+  saveEsito(today, cmp, obs);
+  renderDay(DAY_CTX.oggi, cmp, { obs, eve: ok(eve), arpav: ok(arpEve) });
+
+  $('#ieri').hidden = !withIeri;
+  if (withIeri) {
+    const eveYP = ok(eveY) ? Core.parseDeterministic(ok(eveY).json) : null;
+    const cmpY = Core.compareToday({ ...common, evening: eveYP, date: ieri });
+    const missing = [];
+    if (obs?.pick && !cmpY.lastObs) missing.push('le osservazioni delle stazioni');
+    if (!eveYP) missing.push('la previsione delle 20 dell’altro ieri');
+    if (inVeneto && !ok(arpEveY)) missing.push('il bollettino ARPAV delle 16 dell’altro ieri');
+    saveEsito(ieri, cmpY, obs);
+    renderDay(DAY_CTX.ieri, cmpY, { obs, eve: ok(eveY), arpav: ok(arpEveY), missing });
   }
-
-  renderSummary(cmp, obs, ok(eve));
-  renderDrying(cmp);
-  renderCharts(cmp);
-  renderEvolution(today, eveDay, ok(eve), ok(arpEve), nowDay);
+  renderEvolution(today, eveDay, ok(eve), ok(arpEve), nowDay, ok(ver20));
   renderHistory();
+}
+
+// Outcome of a day, for the local history (and the calibration): observed drying and model errors. The history belongs
+// to the app's own location. A longer observation of the day replaces a shorter one, never the opposite: in the
+// morning yesterday's full day replaces what was saved while it was still going on.
+function saveEsito(date, c, obs) {
+  if (!c.drying.obs || !isAppLocation()) return;
+  const old = hist.day(date)?.esito;
+  if (old && old.until > c.drying.obs.until) return;
+  hist.set(date, 'esito', { at: new Date().toISOString(), station: obs.pick.main.id, until: c.drying.obs.until,
+    dryFrac: round2(c.drying.obs.dryFrac), dryAt: round2(c.drying.obs.dryAt), rain: round2(c.rain?.obs),
+    biasT: round2(c.stats.T?.eve?.bias), biasRH: round2(c.stats.RH?.eve?.bias), load: loadType });
+}
+
+function renderDay(ctx, c, info) {
+  renderSummary(c, info, ctx);
+  renderDrying(c, ctx);
+  renderCharts(c, ctx);
 }
 
 // ---------------- summary ----------------
@@ -76,28 +124,40 @@ function stationLine(label, s) {
   const d = Core.stationDistance(s, view.lat, view.lon, null).dKm;
   return el('li', {}, `${label}: `, el('b', {}, s.nome), ` (ARPAV, ${fmt(d, 1)} km, ${fmt(s.z, 0)} m)`);
 }
-function renderSummary(c, obs, eve) {
-  const box = $('#summary'); box.replaceChildren();
-  box.append(el('h2', {}, `Oggi, ${dateShort(c.date)}`));
+// ARPAV bulletin archived the evening before, for that day: sky and chance of rain per slot.
+function arpavLine(arpav, date, ctx) {
+  const days = (arpav?.days || []).filter(d => d.date === date);
+  if (!days.length) return null;
+  const slot = t => (t === 'am' ? 'mattina' : t === 'pm' ? 'pomeriggio' : 'giornata');
+  return el('p', { class: 'small' }, el('b', {}, 'Bollettino ARPAV'), ` ${ctx.arpWhen}: `,
+    days.map(d => `${slot(d.time)} ${d.sky.toLowerCase()}, pioggia ${d.rainPerc}%`).join(' · '));
+}
+function renderSummary(c, { obs, eve, arpav, missing = [] }, ctx) {
+  const box = $(`#${ctx.ids.summary}`); box.replaceChildren();
+  box.append(el('h2', {}, `${ctx.title}, ${dateShort(c.date)}`));
   if (obs?.pick) {
     const p = obs.pick, same = (a, b) => a && b && a.id === b.id;
-    box.append(el('ul', { class: 'cmp-stations' },
-      stationLine(same(p.sun, p.main) && same(p.wind, p.main) ? 'Stazione' : 'Temperatura, umidità, pioggia', p.main),
-      same(p.sun, p.main) ? null : stationLine('Sole', p.sun),
-      same(p.wind, p.main) ? null : stationLine('Vento', p.wind)));
-    box.append(el('p', { class: 'muted small' }, c.lastObs ? `Osservazioni fino alle ${c.lastObs.slice(11, 16)}` : 'Nessuna osservazione di oggi',
-      ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13, 16 e 22)`));
+    if (ctx.isToday) {
+      box.append(el('ul', { class: 'cmp-stations' },
+        stationLine(same(p.sun, p.main) && same(p.wind, p.main) ? 'Stazione' : 'Temperatura, umidità, pioggia', p.main),
+        same(p.sun, p.main) ? null : stationLine('Sole', p.sun),
+        same(p.wind, p.main) ? null : stationLine('Vento', p.wind)));
+    }
+    box.append(el('p', { class: 'muted small' }, c.lastObs ? `Osservazioni fino alle ${obsUntil(c)}` : ctx.noObs,
+      ctx.isToday ? ` · scaricate da ARPAV alle ${hhmm(obs.updated)} (aggiornamenti alle 9, 13, 16 e 22)` : ', stesse stazioni di oggi'));
   }
+  if (missing.length) box.append(el('p', { class: 'small warn-text' }, `Non disponibili: ${missing.join(', ')}. Le sezioni qui sotto mostrano il resto.`));
+  box.append(arpavLine(arpav, c.date, ctx) || '');
   if (eve) {
     const runs = eve.runs.map(r => `${(Core.MODELS.find(m => m.id === r.id)?.name || r.id).replace(/^(MeteoSwiss|ItaliaMeteo|DWD|Météo-France|ECMWF|UK) /, '')} ${r.run.slice(11, 13)} UTC`);
-    box.append(el('details', { class: 'small' }, el('summary', {}, 'Corse usate per la previsione delle 20 di ieri'), el('p', { class: 'muted' }, runs.join(' · '))));
+    box.append(el('details', { class: 'small' }, el('summary', {}, `Corse usate per la ${ctx.eveLong}`), el('p', { class: 'muted' }, runs.join(' · '))));
   }
   // error chips: bias of each forecast over the hours observed so far
   const chips = el('div', { class: 'chips' });
   const chip = (label, v, nd, u, good) => {
     const st = c.stats[v]; if (!st) return;
     const parts = ['eve', 'now'].filter(k => st[k]).map(k => el('span', { class: `chip-v ${SERIES[k].cls}` },
-      el('i', { 'aria-hidden': 'true' }), `${k === 'eve' ? 'ieri sera' : 'attuale'} ${signed(st[k].bias, nd, u)}`));
+      el('i', { 'aria-hidden': 'true' }), `${ctx.short[k]} ${signed(st[k].bias, nd, u)}`));
     const worst = Math.max(...['eve', 'now'].filter(k => st[k]).map(k => Math.abs(st[k].bias)));
     chips.append(el('div', { class: `chip ${worst <= good ? 'ok' : worst <= 2 * good ? 'mid' : 'bad'}` },
       el('div', { class: 'chip-l' }, label), ...parts));
@@ -108,19 +168,19 @@ function renderSummary(c, obs, eve) {
   if (c.windObs) chip('Vento (km/h)', 'W', 0, '', 4);
   if (c.rain) {
     chips.append(el('div', { class: `chip ${Math.abs(c.rain.eve - c.rain.obs) < 0.5 ? 'ok' : Math.abs(c.rain.eve - c.rain.obs) < 2 ? 'mid' : 'bad'}` },
-      el('div', { class: 'chip-l' }, `Pioggia fino alle ${c.lastObs?.slice(11, 16) ?? '–'}`),
+      el('div', { class: 'chip-l' }, `Pioggia fino alle ${obsUntil(c) ?? '–'}`),
       el('span', { class: 'chip-v s-obs' }, el('i', { 'aria-hidden': 'true' }), `osservata ${fmt(c.rain.obs, 1, ' mm')}`),
-      el('span', { class: 'chip-v s-eve' }, el('i', { 'aria-hidden': 'true' }), `ieri sera ${fmt(c.rain.eve, 1, ' mm')}`),
-      el('span', { class: 'chip-v s-now' }, el('i', { 'aria-hidden': 'true' }), `attuale ${fmt(c.rain.now, 1, ' mm')}`)));
+      el('span', { class: 'chip-v s-eve' }, el('i', { 'aria-hidden': 'true' }), `${ctx.short.eve} ${fmt(c.rain.eve, 1, ' mm')}`),
+      el('span', { class: 'chip-v s-now' }, el('i', { 'aria-hidden': 'true' }), `${ctx.short.now} ${fmt(c.rain.now, 1, ' mm')}`)));
   }
   if (chips.childElementCount) {
-    box.append(el('p', { class: 'small muted' }, 'Errore medio delle previsioni nelle ore già osservate (previsto − osservato):'), chips);
+    box.append(el('p', { class: 'small muted' }, `Errore medio delle previsioni nelle ore ${ctx.isToday ? 'già ' : ''}osservate (previsto − osservato):`), chips);
   }
 }
 
 // ---------------- drying with the observed weather ----------------
-function renderDrying(c) {
-  const box = $('#drying');
+function renderDrying(c, ctx) {
+  const box = $(`#${ctx.ids.drying}`);
   const d = c.drying;
   if (!d.obs) { box.hidden = true; return; }
   box.hidden = false;
@@ -133,30 +193,30 @@ function renderDrying(c) {
   // compare at the same hour: forecasts cut at the last observed hour
   const until = d.obs.until;
   box.replaceChildren(...kids(
-    el('h2', {}, 'Il bucato oggi'),
+    el('h2', {}, ctx.laundry),
     el('p', { class: 'muted small' }, `${L.label} (${L.desc}), ${S.label.toLowerCase()}, steso alle ${fmtH(c.window.start)}.`,
-      !c.sunObs ? ' La stazione non misura il sole: per quello si usa la previsione attuale.' : ''),
+      !c.sunObs ? ' La stazione non misura il sole: per quello si usa la previsione più recente.' : ''),
     line('obs', 'Con il meteo osservato'),
-    line('eve', 'Secondo la previsione delle 20 di ieri'),
-    line('now', 'Secondo la previsione attuale'),
+    line('eve', `Secondo la ${ctx.eveLong}`),
+    line('now', `Secondo la ${ctx.label.now.toLowerCase()}`),
     until < c.window.end ? el('p', { class: 'muted small' }, `I dati osservati arrivano alle ${fmtH(until)}: anche le previsioni sono calcolate fino a quell’ora, per confrontarle alla pari. La finestra di stesa finisce alle ${fmtH(c.window.end)}.`) : null,
     d.obs.rainHours ? el('p', { class: 'warn-text' }, `🌧 Pioggia osservata in ${d.obs.rainHours} ${d.obs.rainHours === 1 ? 'ora' : 'ore'} della finestra di stesa.`) : null));
 }
 
 // ---------------- charts (one per variable, never two y-axes) ----------------
-function renderCharts(c) {
-  const box = $('#charts');
+function renderCharts(c, ctx) {
+  const box = $(`#${ctx.ids.charts}`);
   const anyObs = c.rows.some(r => r.obs.T != null);
   box.hidden = false;
-  const legend = el('div', { class: 'cmp-legend' }, Object.values(SERIES).map(s => el('span', { class: s.cls }, el('i', { 'aria-hidden': 'true' }), s.label)));
-  box.replaceChildren(el('h2', {}, 'Ora per ora'), legend);
-  if (!anyObs) box.append(el('p', { class: 'muted small' }, 'Ancora nessuna osservazione per oggi: le linee mostrano solo le previsioni.'));
-  box.append(lineChart(c, 'T', 'Temperatura', '°C', 1));
-  box.append(lineChart(c, 'RH', 'Umidità relativa', '%', 0, [0, 100]));
-  box.append(barChart(c, 'P', 'Pioggia', 'mm', 1));
-  if (c.sunObs) box.append(lineChart(c, 'SW', 'Radiazione solare globale', 'W/m²', 0, [0, null]));
-  if (c.windObs) box.append(lineChart(c, 'W', 'Vento a 10 m', 'km/h', 0, [0, null]));
-  box.append(dataTable(c));
+  const legend = el('div', { class: 'cmp-legend' }, Object.entries(SERIES).map(([k, s]) => el('span', { class: s.cls }, el('i', { 'aria-hidden': 'true' }), ctx.label[k])));
+  box.replaceChildren(el('h2', {}, ctx.isToday ? 'Ora per ora' : 'Ieri, ora per ora'), legend);
+  if (!anyObs) box.append(el('p', { class: 'muted small' }, `${ctx.noObs}: le linee mostrano solo le previsioni.`));
+  box.append(lineChart(c, ctx, 'T', 'Temperatura', '°C', 1));
+  box.append(lineChart(c, ctx, 'RH', 'Umidità relativa', '%', 0, [0, 100]));
+  box.append(barChart(c, ctx, 'P', 'Pioggia', 'mm', 1));
+  if (c.sunObs) box.append(lineChart(c, ctx, 'SW', 'Radiazione solare globale', 'W/m²', 0, [0, null]));
+  if (c.windObs) box.append(lineChart(c, ctx, 'W', 'Vento a 10 m', 'km/h', 0, [0, null]));
+  box.append(dataTable(c, ctx));
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -170,7 +230,7 @@ function niceRange(vals, fixed) {
   const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => (hi - lo) / s <= 5) || 1000;
   return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step };
 }
-function chartFrame(title, unit, range) {
+function chartFrame(title, unit, range, ctx) {
   const wrap = el('figure', { class: 'cmp-chart' });
   wrap.append(el('figcaption', {}, el('b', {}, title), el('span', { class: 'muted' }, ` · ${unit}`)));
   const svg = svgEl('svg', { viewBox: `0 0 ${CW} ${CH}`, role: 'img', 'aria-label': `${title}, ${unit}: osservato e previsto ora per ora` });
@@ -184,12 +244,14 @@ function chartFrame(title, unit, range) {
     const t = svgEl('text', { x: xOf(H), y: CH - 6, class: 'tick', 'text-anchor': 'middle' });
     t.textContent = String(H); svg.append(t);
   }
-  const nowH = Core.nowHourFloat();
-  svg.append(svgEl('line', { x1: xOf(nowH), x2: xOf(nowH), y1: PAD.t, y2: CH - PAD.b, class: 'now-line' }));
+  if (ctx.isToday) {                                   // the current hour, only on today's charts
+    const nowH = Core.nowHourFloat();
+    svg.append(svgEl('line', { x1: xOf(nowH), x2: xOf(nowH), y1: PAD.t, y2: CH - PAD.b, class: 'now-line' }));
+  }
   wrap.append(svg);
   return { wrap, svg, yOf };
 }
-function addHover(wrap, svg, c, v, nd, unit) {
+function addHover(wrap, svg, c, ctx, v, nd, unit) {
   const tip = el('div', { class: 'cmp-tip', hidden: '' });
   const cross = svgEl('line', { y1: PAD.t, y2: CH - PAD.b, class: 'cross', visibility: 'hidden' });
   svg.append(cross);
@@ -202,7 +264,7 @@ function addHover(wrap, svg, c, v, nd, unit) {
     if (!row) { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
     cross.setAttribute('x1', xOf(H)); cross.setAttribute('x2', xOf(H)); cross.setAttribute('visibility', 'visible');
     tip.replaceChildren(el('div', { class: 'tip-h' }, `ore ${String(H).padStart(2, '0')}:00`),
-      ...Object.entries(SERIES).map(([k, s]) => el('div', { class: s.cls }, el('i', { 'aria-hidden': 'true' }), `${s.label}: `, el('b', {}, fmt(row[k][v], nd, ` ${unit}`)))));
+      ...Object.entries(SERIES).map(([k, s]) => el('div', { class: s.cls }, el('i', { 'aria-hidden': 'true' }), `${ctx.label[k]}: `, el('b', {}, fmt(row[k][v], nd, ` ${unit}`)))));
     tip.hidden = false;
     const left = Math.min(r.width - 190, Math.max(0, (xOf(H) / CW) * r.width + 10));
     tip.style.left = `${left}px`;
@@ -211,10 +273,10 @@ function addHover(wrap, svg, c, v, nd, unit) {
   svg.addEventListener('pointerdown', move);
   svg.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
 }
-function lineChart(c, v, title, unit, nd, fixed) {
+function lineChart(c, ctx, v, title, unit, nd, fixed) {
   const vals = c.rows.flatMap(r => [r.obs[v], r.now[v], r.eve[v]]).filter(x => x != null);
   const range = niceRange(vals.length ? vals : [0, 1], fixed);
-  const { wrap, svg, yOf } = chartFrame(title, unit, range);
+  const { wrap, svg, yOf } = chartFrame(title, unit, range, ctx);
   for (const k of ['eve', 'now', 'obs']) {
     const pts = c.rows.map(r => (r[k][v] == null ? null : [xOf(r.H), yOf(r[k][v])]));
     let d = '', pen = false;
@@ -222,13 +284,13 @@ function lineChart(c, v, title, unit, nd, fixed) {
     if (d) svg.append(svgEl('path', { d, class: `ln ${SERIES[k].cls}` }));
     if (k === 'obs') for (const p of pts) if (p) svg.append(svgEl('circle', { cx: p[0], cy: p[1], r: 4, class: `dot ${SERIES[k].cls}` }));
   }
-  addHover(wrap, svg, c, v, nd, unit);
+  addHover(wrap, svg, c, ctx, v, nd, unit);
   return wrap;
 }
-function barChart(c, v, title, unit, nd) {
+function barChart(c, ctx, v, title, unit, nd) {
   const vals = c.rows.flatMap(r => [r.obs[v], r.now[v], r.eve[v]]).filter(x => x != null);
   const range = niceRange([0, Math.max(1, ...vals)], [0, null]);
-  const { wrap, svg, yOf } = chartFrame(title, unit, range);
+  const { wrap, svg, yOf } = chartFrame(title, unit, range, ctx);
   const slot = (CW - PAD.l - PAD.r) / 24, bw = Math.max(2, (slot - 4) / 3);
   c.rows.forEach(r => {
     ['obs', 'eve', 'now'].forEach((k, j) => {
@@ -240,14 +302,14 @@ function barChart(c, v, title, unit, nd) {
   if (!vals.some(x => x > 0)) {
     const t = svgEl('text', { x: CW / 2, y: CH / 2, class: 'tick', 'text-anchor': 'middle' }); t.textContent = 'Nessuna pioggia, né prevista né osservata'; svg.append(t);
   }
-  addHover(wrap, svg, c, v, nd, unit);
+  addHover(wrap, svg, c, ctx, v, nd, unit);
   return wrap;
 }
-function dataTable(c) {
+function dataTable(c, ctx) {
   const vars = [['T', '°C', 1], ['RH', '%', 0], ['P', 'mm', 1]];
   if (c.sunObs) vars.push(['SW', 'W/m²', 0]);
   if (c.windObs) vars.push(['W', 'km/h', 0]);
-  const head = el('tr', {}, el('th', {}, 'Ora'), vars.flatMap(([v, u]) => ['obs', 'eve', 'now'].map(k => el('th', { class: SERIES[k].cls }, `${v} ${k === 'obs' ? 'oss.' : k === 'eve' ? 'ieri' : 'att.'}`))));
+  const head = el('tr', {}, el('th', {}, 'Ora'), vars.flatMap(([v, u]) => ['obs', 'eve', 'now'].map(k => el('th', { class: SERIES[k].cls }, `${v} ${k === 'obs' ? 'oss.' : ctx.col[k]}`))));
   const body = c.rows.filter(r => r.H >= 6 && r.H <= 21).map(r => el('tr', {}, el('td', {}, `${String(r.H).padStart(2, '0')}:00`),
     vars.flatMap(([v, , nd]) => ['obs', 'eve', 'now'].map(k => el('td', {}, fmt(r[k][v], nd))))));
   return el('details', {}, el('summary', {}, 'Tabella dei valori (6–21)'),
@@ -255,7 +317,7 @@ function dataTable(c) {
 }
 
 // ---------------- how the forecast for today evolved ----------------
-function renderEvolution(today, eveDay, eve, arpEve, nowDay) {
+function renderEvolution(today, eveDay, eve, arpEve, nowDay, ver20) {
   const box = $('#evolution'); box.hidden = false;
   const h = hist.day(today);
   const rows = [];
@@ -264,7 +326,9 @@ function renderEvolution(today, eveDay, eve, arpEve, nowDay) {
     rows.push({ when: 'Ieri alle 20', src: `modelli di quell’ora${arpEve ? ' + bollettino ARPAV delle 16' : ''}`, score: eveDay.score, P: eveDay.P, dryAt: eveDay.dryAt, dryFrac: eveDay.dryFrac, label: v.label });
   }
   const checks = [];
-  if (h?.auto20) checks.push({ ...h.auto20, src: 'verifica automatica delle 20 (server)' });
+  // the server's check, downloaded now (any locality) or, failing that, as kept in the history
+  const srv = ver20 ? auto20Record(ver20) : h?.auto20;
+  if (srv) checks.push({ ...srv, src: 'verifica automatica delle 20 (server)' });
   for (const c of h?.serali || (h?.serale ? [h.serale] : [])) {
     checks.push({ ...c, src: Core.nowHourFloat(new Date(c.at)) >= Core.EVENING_HOUR ? 'tua verifica serale' : 'tua verifica provvisoria (prima delle 20)' });
   }

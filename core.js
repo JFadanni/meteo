@@ -730,10 +730,10 @@ const Core = (() => {
   }
   const OBS_VARS = { T: 'temperature_2m', RH: 'relative_humidity_2m', P: 'precipitation', SW: 'shortwave_radiation', W: 'wind_speed_10m' };
 
-  // Today, hour by hour: observed vs current forecast vs the forecast issued at 20:00 the evening before.
-  // Also the drying of the chosen load computed from each, over the part of today's window already observed.
-  function compareToday({ obs, det, evening, sun, lat = 45.5, load = 'misto', setup = {}, now = new Date() }) {
-    const date = todayYMD(now);
+  // One day (today by default, or `date`), hour by hour: observed vs current forecast vs the forecast issued at 20:00
+  // the evening before that day. Also the drying of the chosen load computed from each, over the part of the day's
+  // window already observed. For a past day `det` must include it (Open-Meteo past_days).
+  function compareToday({ obs, det, evening, sun, lat = 45.5, load = 'misto', setup = {}, now = new Date(), date = todayYMD(now) }) {
     const keys = []; for (let H = 1; H <= 24; H++) keys.push(`${date}T${String(H).padStart(2, '0')}:00`);
     keys[23] = `${addDays(date, 1)}T00:00`;
     const rows = keys.map((key, k) => {
@@ -986,12 +986,16 @@ const Core = (() => {
     return { date: day.date, score: day.score, cat, catName: CAT_NAME[cat], R, rel, ens, trend, fog, reasons };
   }
 
+  // In the morning the comparison page also shows yesterday's full day, until this hour (local time).
+  const YESTERDAY_UNTIL = 12;
+  const showYesterday = (now = new Date()) => nowHourFloat(now) < YESTERDAY_UNTIL;
+
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
     LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, OBS_VARS,
     nearestZone, todayYMD, addDays, nowHourFloat, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
     localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, pickStations, windTo10m, obsByHour, detMean,
-    compareToday, eveningCheck, category };
+    compareToday, eveningCheck, category, YESTERDAY_UNTIL, showYesterday };
 })();
 
 if (typeof module !== 'undefined') module.exports = Core;
