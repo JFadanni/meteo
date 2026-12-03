@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v14';
+const VERSIONE = 'v15';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -41,6 +41,15 @@ let loadType = store.get(LS_LOAD);
 if (!Core.LOADS[loadType]) loadType = 'misto';
 let setup = sanitizeSetup(store.get(LS_SETUP));
 let lastRender = null; // re-render without refetching when the load type or setup changes
+
+// Ora di stesa di oggi, scelta nella scheda di oggi della pagina principale e usata anche dalla pagina di confronto:
+// vale solo per la data in cui è stata scelta. null = inizio della finestra.
+const LS_STESA = 'bucato.stesa';
+function stesaOggi() {
+  const v = store.get(LS_STESA);
+  return v && v.date === Core.todayYMD() && Number.isInteger(v.h) ? v.h : null;
+}
+function setStesa(h) { store.set(LS_STESA, h == null ? null : { date: Core.todayYMD(), h }); }
 
 // Where/how the laundry is hung and the spin speed; anything unknown falls back to the default.
 function sanitizeSetup(v) {
@@ -213,9 +222,11 @@ const arpavIcon = img => (img ? `https://www.arpa.veneto.it/risorse/data-bollett
 const OM_SINGLE = 'https://single-runs-api.open-meteo.com/v1/forecast';
 // For each model, the latest run already available at 20:00 yesterday (Core.RUN_SCHEDULE), one request per model.
 // If that run is missing on Open-Meteo, the one before. Returns the merged multi-model JSON plus the runs used.
-async function fetchEveningRuns({ lat, lon }, date = Core.todayYMD()) {
-  const eve = Core.addDays(date, -1);
-  const deadline = Core.localToUTC(eve, Core.EVENING_HOUR);
+function fetchEveningRuns(view, date = Core.todayYMD()) {
+  return fetchRunsAt(view, Core.localToUTC(Core.addDays(date, -1), Core.EVENING_HOUR), date);
+}
+// The forecast for `date` as it stood at `deadline` (Date): for each model the last run out by then.
+async function fetchRunsAt({ lat, lon }, deadline, date = Core.todayYMD()) {
   const endOfDay = Core.localToUTC(date, 24);
   const one = async (id, back = 0) => {
     const run = Core.runAvailableAt(id, deadline, back);

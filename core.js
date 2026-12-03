@@ -375,15 +375,26 @@ const Core = (() => {
     return { w: ARPAV_W[worst] ?? 0.4, att: worst };
   }
 
+  // Score of a day, 0–100. dryFrac², not ^0.8: laundry that is only half dry at sunset (grey, humid days) still needs a
+  // full indoor dry, so the day is close to useless. Used for the forecasts and, with P = 0 or 1, for what was observed.
+  function scoreOf({ dryFrac, P, gust = null, damp = false }) {
+    let s = 100 * dryFrac * dryFrac * Math.pow(1 - P, 1.3);
+    if (gust > 60) s *= 0.8;                        // laundry blown off the line
+    if (damp) s *= 0.85;                            // fog / low stratus → damp
+    return Math.round(s);
+  }
+
   // ---------------------------------------------------------------------------
   // MAIN per-day analysis
   // setup: { rpm, site, spacing, facing } (see DEFAULT_SETUP); lat for the sun's path.
-  // stesa: ora di stesa scelta per oggi (intera, ora italiana), solo se più tarda dell'inizio della finestra. Senza,
+  // stesa: ora di stesa scelta per oggi (intera, ora italiana), solo se più tarda dell'inizio della finestra; stesaDate
+// la applica a un altro giorno (es. la previsione di ieri sera per oggi). Senza,
 // anche oggi si calcola come se il bucato fosse steso all'inizio della finestra: il punteggio non scende col passare
 // delle ore, e si può confrontare con la previsione della sera prima. Quando l'ora di stesa è passata da più di
 // HANG_GRACE_H (day.started) oggi non è più tra i giorni da consigliare: chi doveva stendere l'ha già fatto.
-function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat = 45.5, now = new Date(), stesa = null }) {
+function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat = 45.5, now = new Date(), stesa = null, stesaDate = null }) {
     const today = todayYMD(now);
+    const stesaDay = stesaDate ?? today;
     const nowH = nowHourFloat(now);
     const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
     const { water: target } = dryingCurve([], opts);
@@ -398,7 +409,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       // Drying window: ~1.5 h after sunrise (dew gone) until ~15 min before sunset. Today as well, unless a later
       // hang time was chosen (stesa).
       const winStart = Math.round(sunrise + 1.5);
-      const start = d === 0 && Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
+      const start = date === stesaDay && Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
       const end = Math.floor(sunset - 0.25);
       const lateToday = end - start < 3;
       const started = d === 0 && nowH >= start + HANG_GRACE_H;
@@ -539,15 +550,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       const shares = wsum ? { arpav: Parpav != null ? wArpav / wsum : 0, ens: Pens != null ? ENS_W / wsum : 0, det: Pdet != null ? DET_W / wsum : 0 } : null;
 
       // --- score ---
-      let score = null;
-      if (P != null && perModel.length && !lateToday) {
-        // dryFrac², not ^0.8: laundry that is only half dry at sunset (grey, humid days) still needs a
-        // full indoor dry, so the day is close to useless.
-        let s = 100 * dryFrac * dryFrac * Math.pow(1 - P, 1.3);
-        if (gust > 60) s *= 0.8;                        // laundry blown off the line
-        if (fogArpav || rhMean > 92) s *= 0.85;         // fog / low stratus → damp
-        score = Math.round(s);
-      }
+      const score = P != null && perModel.length && !lateToday ? scoreOf({ dryFrac, P, gust, damp: fogArpav || rhMean > 92 }) : null;
 
       // confidence: agreement on rain, model spread on drying, lead time, run-to-run jumps, ARPAV reliability
       let conf = null, confNotes = [];
@@ -569,7 +572,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       });
 
       days.push({
-        date, d, start, winStart, started, end, sunrise, sunset, lateToday, hours, meanRates, hourlyP, target,
+        date, d, start, winStart, started, end, sunrise, sunset, lateToday, hours, meanRates, meanRHs, hourlyP, target,
         load: opts.load, perModel, cumE: cum, dryFrac, dryAt, limit, byLoad, Pdet, Pens, nMem, nWet, wetMeanMm, ensBy,
         tMax: wavg(m => m.tMax), tMin: wavg(m => m.tMin), Parpav, arpavAtt, P, shares, rainMean, gust, windSpeed, windDir, windSteady, rhMean,
         spread, lamShare, PdetPrev, jump, arpavDay, fogArpav, score, conf, confNotes, rainFrom,
@@ -739,7 +742,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
   // One day (today by default, or `date`), hour by hour: observed vs current forecast vs the forecast issued at 20:00
   // the evening before that day. Also the drying of the chosen load computed from each, over the part of the day's
   // window already observed. For a past day `det` must include it (Open-Meteo past_days).
-  function compareToday({ obs, det, evening, sun, lat = 45.5, load = 'misto', setup = {}, now = new Date(), date = todayYMD(now) }) {
+  // stesa: ora di stesa (intera) se più tarda dell'inizio della finestra, come in analyse.
+  function compareToday({ obs, det, evening, sun, lat = 45.5, load = 'misto', setup = {}, now = new Date(), date = todayYMD(now), stesa = null }) {
     const keys = []; for (let H = 1; H <= 24; H++) keys.push(`${date}T${String(H).padStart(2, '0')}:00`);
     keys[23] = `${addDays(date, 1)}T00:00`;
     const rows = keys.map((key, k) => {
@@ -772,7 +776,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
     // Stations measure only global radiation, so all three use GHI alone (no direct/diffuse split) — fair comparison.
     const sIdx = sun ? sun.daily.time.indexOf(date) : -1;
     const sunrise = sIdx >= 0 ? hourOf(sun.daily.sunrise[sIdx]) : 7.5, sunset = sIdx >= 0 ? hourOf(sun.daily.sunset[sIdx]) : 17;
-    const start = Math.round(sunrise + 1.5), end = Math.floor(sunset - 0.25), solarNoon = (sunrise + sunset) / 2;
+    const winStart = Math.round(sunrise + 1.5), end = Math.floor(sunset - 0.25), solarNoon = (sunrise + sunset) / 2;
+    const start = Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
     const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
     const drying = {};
     const sunObs = rows.some(r => r.obs.SW != null), windObs = rows.some(r => r.obs.W != null);
@@ -793,9 +798,53 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       if (!steps.length) continue;
       const c = dryingCurve(steps, opts);
       drying[src] = { until: steps[steps.length - 1].H + 1, hours: steps.length, dryAt: c.dryAt, dryFrac: c.dryFrac,
-        rainHours: steps.filter(s => s.wet).length };
+        rainHours: steps.filter(s => s.wet).length, steps };
     }
-    return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, window: { start, end }, sunObs, windObs };
+    // rain and humidity over the observed window, for the observed score
+    const winRows = rows.slice(start, end);
+    const winObs = {
+      rain: winRows.some(r => r.obs.P != null) ? winRows.reduce((a, r) => a + (r.obs.P ?? 0), 0) : null,
+      rh: avg(winRows.map(r => r.obs.RH).filter(x => x != null)),
+    };
+    return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, winObs, window: { start, end, winStart }, sunObs, windObs };
+  }
+
+  // The day as it went, from the station data, scored like a forecast (rain in the window: P = 1, else 0). Only once
+  // the observations cover the whole drying window (in practice, in the evening); null before.
+  function observedDay(c) {
+    const o = c?.drying?.obs;
+    if (!o || o.until < c.window.end || c.winObs.rain == null) return null;
+    const wet = c.winObs.rain >= RAIN_DAY_MM;
+    return { start: c.window.start, end: c.window.end, dryAt: o.dryAt, dryFrac: o.dryFrac, rain: c.winObs.rain, P: wet ? 1 : 0,
+      rhMean: c.winObs.rh, score: scoreOf({ dryFrac: o.dryFrac, P: wet ? 1 : 0, damp: c.winObs.rh != null && c.winObs.rh > 92 }) };
+  }
+
+  // How dry the laundry hung at day.start would be at hour t (float, today): the hours already observed at the station
+  // (compare, from compareToday) and then the current forecast (day.meanRates). null before the hang time or without
+  // data. Returns { frac, dryAt, t (capped at the end of the window), obsUntil (hour up to which it is observed) }.
+  function dryingNow({ day, compare = null, t, load = 'misto', setup = {} }) {
+    if (!day || day.lateToday || t <= day.start) return null;
+    const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
+    const tt = Math.min(t, day.end);
+    const obsSteps = new Map((compare?.date === day.date ? compare.drying?.obs?.steps || [] : []).map(s => [s.H, s]));
+    const steps = [];
+    let obsUntil = null;
+    for (let H = day.start; H < Math.ceil(tt); H++) {
+      const o = obsSteps.get(H);
+      if (o?.E != null) { steps.push(o); obsUntil = H + 1; continue; }     // observed hours: a prefix (compareToday stops at the first gap)
+      const k = H - day.start;
+      steps.push({ H, E: day.meanRates[k] ?? null, rhs: day.meanRHs?.[k] ?? null });
+    }
+    if (!steps.length) return null;
+    const full = dryingCurve(steps, opts);
+    const partial = tt - Math.floor(tt);
+    let frac = full.dryFrac;
+    if (partial > 0 && (full.dryAt == null || full.dryAt > tt)) {            // interpolate inside the current hour
+      const before = steps.length > 1 ? dryingCurve(steps.slice(0, -1), opts).dryFrac : 0;
+      frac = before + (full.dryFrac - before) * partial;
+    }
+    const dryAt = full.dryAt != null && full.dryAt <= tt ? full.dryAt : null;
+    return { frac: dryAt != null ? 1 : frac, dryAt, t: tt, obsUntil };
   }
 
   // ===========================================================================
@@ -998,7 +1047,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
     LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, HANG_GRACE_H, OBS_VARS,
-    nearestZone, todayYMD, addDays, nowHourFloat, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
+    nearestZone, todayYMD, addDays, nowHourFloat, scoreOf, observedDay, dryingNow, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
     localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, pickStations, windTo10m, obsByHour, detMean,
     compareToday, eveningCheck, category, YESTERDAY_UNTIL, showYesterday };
