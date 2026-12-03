@@ -345,18 +345,21 @@ function renderEvolution(today, eveDay, eve, arpEve, nowDay, ver20) {
     rows.push({ when: `Ieri alle ${hhmm(c.at)}`, src: `${c.src} · affidabilità ${c.rel}${c.pSame != null ? `, regge in ${Math.round(c.pSame * 100)} scenari su 100` : ''}`,
       score: c.score, P: c.P ?? null, dryFrac: c.dryFrac ?? null, dryAt: null });
   }
+  // aperture di oggi salvate prima della v14: la finestra partiva dall'ora di apertura (senza `start`)
+  const fromOpening = s => s.d === 0 && s.start == null;
   for (const s of h?.snaps || []) {
     const sameDay = Core.todayYMD(new Date(s.at)) === today;
-    rows.push({ when: `${sameDay ? 'Oggi' : 'Ieri'} alle ${hhmm(s.at)}`, src: s.d === 0 ? 'app aperta (finestra dall’ora attuale)' : 'app aperta', score: s.score, P: s.P, dryAt: s.dryAt, dryFrac: s.dryFrac });
+    rows.push({ when: `${sameDay ? 'Oggi' : 'Ieri'} alle ${hhmm(s.at)}`, src: fromOpening(s) ? 'app aperta (finestra dall’ora di apertura)' : 'app aperta', score: s.score, P: s.P, dryAt: s.dryAt, dryFrac: s.dryFrac });
   }
-  if (nowDay?.score != null) rows.push({ when: 'Adesso', src: 'ultime corse, solo modelli', score: nowDay.score, P: nowDay.P, dryAt: nowDay.dryAt, dryFrac: nowDay.dryFrac });
+  if (nowDay?.score != null) rows.push({ when: 'Adesso', src: `ultime corse, solo modelli, stesa alle ${fmtH(nowDay.start)}`, score: nowDay.score, P: nowDay.P, dryAt: nowDay.dryAt, dryFrac: nowDay.dryFrac });
   box.replaceChildren(el('h2', {}, 'Come è cambiata la previsione per oggi'));
   if (!rows.length) { box.append(el('p', { class: 'muted' }, 'Ancora nessuna previsione registrata per oggi.')); return; }
   box.append(el('ol', { class: 'evo' }, rows.map(r => el('li', {},
     el('span', { class: 'evo-score', style: `--c: var(--c-${Core.verdict({ score: r.score, dryFrac: r.dryFrac ?? 1, P: r.P ?? 0, limit: 'slow' }).key})` }, r.score ?? '–'),
     el('div', {}, el('b', {}, r.when), el('span', { class: 'muted small' }, ` · ${r.src}`),
       el('div', { class: 'small' }, `pioggia ${pct(r.P)} · ${r.dryAt != null ? `asciutto alle ${fmtH(r.dryAt)}` : r.dryFrac != null ? `asciutto al ${Math.round(r.dryFrac * 100)}%` : ''}`))))));
-  box.append(el('p', { class: 'muted small' }, 'Le aperture dell’app di oggi calcolano la finestra dall’ora in cui l’hai aperta, quindi il punteggio scende col passare delle ore anche se il tempo non cambia.'));
+  box.append(el('p', { class: 'muted small' }, `Tutte le righe considerano il bucato steso all’inizio della finestra (alle ${fmtH(nowDay?.start ?? eveDay?.start)}), anche quelle di oggi: il punteggio cambia solo se cambia il tempo previsto.` +
+    ((h?.snaps || []).some(fromOpening) ? ' Le aperture segnate “finestra dall’ora di apertura” sono di una versione precedente dell’app, che calcolava oggi dall’ora in cui la aprivi: hanno punteggi più bassi anche se il tempo non è cambiato.' : '')));
 }
 
 // ---------------- evening checks vs what happened ----------------

@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v13';
+const VERSIONE = 'v14';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -328,8 +328,9 @@ const hist = {
     for (const day of res.days.slice(0, 2)) {
       if (day.score == null) continue;
       const e = (h[day.date] ||= { snaps: [] });
+      // start: ora di stesa del calcolo (da v14 anche oggi l'inizio della finestra; prima, per oggi, l'ora di apertura)
       const snap = { at: at.toISOString(), d: day.d, score: day.score, P: round2(day.P), dryFrac: round2(day.dryFrac),
-        dryAt: day.dryAt != null ? round2(day.dryAt) : null, conf: day.conf, load: day.load };
+        dryAt: day.dryAt != null ? round2(day.dryAt) : null, conf: day.conf, load: day.load, start: day.start };
       const last = e.snaps[e.snaps.length - 1];
       if (last && at - Date.parse(last.at) < 30 * 60e3) e.snaps[e.snaps.length - 1] = snap; else e.snaps.push(snap);
       e.snaps = e.snaps.slice(-24);

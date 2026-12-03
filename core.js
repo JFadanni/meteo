@@ -51,6 +51,7 @@ const Core = (() => {
   // ---------------------------------------------------------------------------
   // THRESHOLDS AND LAUNDRY
   const RAIN_DAY_MM = 0.3;   // rain in the drying window that re-wets the laundry (sum, mm)
+  const HANG_GRACE_H = 0.5;  // today: after the hang time + this, the day has started (see analyse)
   const RAIN_HOUR_MM = 0.1;  // hourly "wet" threshold for the hourly strip
   // Laundry is tracked as moisture content M (kg of water per kg of dry fabric):
   //   start    M0 = RMC(rpm): residual moisture after the spin
@@ -377,7 +378,11 @@ const Core = (() => {
   // ---------------------------------------------------------------------------
   // MAIN per-day analysis
   // setup: { rpm, site, spacing, facing } (see DEFAULT_SETUP); lat for the sun's path.
-  function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat = 45.5, now = new Date() }) {
+  // stesa: ora di stesa scelta per oggi (intera, ora italiana), solo se più tarda dell'inizio della finestra. Senza,
+// anche oggi si calcola come se il bucato fosse steso all'inizio della finestra: il punteggio non scende col passare
+// delle ore, e si può confrontare con la previsione della sera prima. Quando l'ora di stesa è passata da più di
+// HANG_GRACE_H (day.started) oggi non è più tra i giorni da consigliare: chi doveva stendere l'ha già fatto.
+function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat = 45.5, now = new Date(), stesa = null }) {
     const today = todayYMD(now);
     const nowH = nowHourFloat(now);
     const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
@@ -390,12 +395,13 @@ const Core = (() => {
       const sunrise = sIdx >= 0 ? hourOf(sun.daily.sunrise[sIdx]) : 7.5;
       const sunset = sIdx >= 0 ? hourOf(sun.daily.sunset[sIdx]) : 17;
 
-      // Drying window: ~1.5 h after sunrise (dew gone) until ~15 min before sunset.
-      let start = Math.round(sunrise + 1.5);
+      // Drying window: ~1.5 h after sunrise (dew gone) until ~15 min before sunset. Today as well, unless a later
+      // hang time was chosen (stesa).
+      const winStart = Math.round(sunrise + 1.5);
+      const start = d === 0 && Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
       const end = Math.floor(sunset - 0.25);
-      let lateToday = false;
-      if (d === 0) { const s = Math.ceil(nowH); if (s > start) start = s; }
-      if (end - start < 3) lateToday = true;
+      const lateToday = end - start < 3;
+      const started = d === 0 && nowH >= start + HANG_GRACE_H;
 
       // Hour intervals [H, H+1) are represented by Open-Meteo time H+1 (precip/radiation are
       // sums/means over the preceding hour).
@@ -563,17 +569,17 @@ const Core = (() => {
       });
 
       days.push({
-        date, d, start, end, sunrise, sunset, lateToday, hours, meanRates, hourlyP, target,
+        date, d, start, winStart, started, end, sunrise, sunset, lateToday, hours, meanRates, hourlyP, target,
         load: opts.load, perModel, cumE: cum, dryFrac, dryAt, limit, byLoad, Pdet, Pens, nMem, nWet, wetMeanMm, ensBy,
         tMax: wavg(m => m.tMax), tMin: wavg(m => m.tMin), Parpav, arpavAtt, P, shares, rainMean, gust, windSpeed, windDir, windSteady, rhMean,
         spread, lamShare, PdetPrev, jump, arpavDay, fogArpav, score, conf, confNotes, rainFrom,
       });
     }
 
-    // best day: highest score, earlier day wins ties (within 3 points)
+    // best day: highest score, earlier day wins ties (within 3 points); not today once its hang time has passed
     let best = null;
     for (const day of days) {
-      if (day.score == null) continue;
+      if (day.score == null || day.started) continue;
       if (!best || day.score > best.score + 3) best = day;
     }
     return { days, best, target };
@@ -991,7 +997,7 @@ const Core = (() => {
   const showYesterday = (now = new Date()) => nowHourFloat(now) < YESTERDAY_UNTIL;
 
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
-    LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, OBS_VARS,
+    LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, HANG_GRACE_H, OBS_VARS,
     nearestZone, todayYMD, addDays, nowHourFloat, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
     localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, pickStations, windTo10m, obsByHour, detMean,

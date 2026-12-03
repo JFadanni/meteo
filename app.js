@@ -28,8 +28,8 @@ async function load() {
   if (!raw.ens) warn.push('ensemble non disponibile');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
   obsState = null; ensFull = null; evening.requested = false; lastLoadAt = Date.now();
-  const res = render(raw, zone, inVeneto);
-  hist.snapshot(res);                                   // track how the forecast for today/tomorrow evolves
+  const base = render(raw, zone, inVeneto);
+  hist.snapshot(base);                                  // track how the forecast for today/tomorrow evolves (oggi: stesa all'inizio)
   loadObs(raw);
   loadVerifiche();
 }
@@ -76,12 +76,26 @@ async function loadObs(raw) {
   } catch { /* station data are optional */ }
 }
 
+// Ora di stesa di oggi scelta nella scheda di oggi: vale solo per la data in cui è stata scelta. null = inizio della finestra.
+const LS_STESA = 'bucato.stesa';
+function stesaOggi() {
+  const v = store.get(LS_STESA);
+  return v && v.date === Core.todayYMD() && Number.isInteger(v.h) ? v.h : null;
+}
+function setStesa(h) { store.set(LS_STESA, h == null ? null : { date: Core.todayYMD(), h }); }
+
+// Returns the analysis with today's laundry hung at the start of the window (the one kept in the history).
+let baseToday = null;
 function render(raw, zone, inVeneto) {
   lastRender = [raw, zone, inVeneto];
   const det = raw.det ? Core.parseDeterministic(raw.det) : null;
   const ens = raw.ens ? Core.parseEnsemble(raw.ens) : null;
   const prev = raw.prev ? Core.parsePrevious(raw.prev) : null;
-  const res = Core.analyse({ det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup, lat: loc.lat });
+  const args = { det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup, lat: loc.lat };
+  const base = Core.analyse(args);
+  const stesa = stesaOggi();
+  const res = stesa != null ? Core.analyse({ ...args, stesa }) : base;
+  baseToday = base.days[0];
   if (obsState) obsState.compare = Core.compareToday({ obs: obsState.map, det, sun: raw.sun, lat: loc.lat, load: loadType, setup });
   renderLoadPicker();
   renderSetup();
@@ -92,7 +106,7 @@ function render(raw, zone, inVeneto) {
   renderEvening(res, prev);
   $('#updated').textContent = `Aggiornato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` +
     (raw.arpav ? ` · Bollettino ARPAV ${raw.arpav.issued}${raw.arpav.updated ? `, aggiornamento ${raw.arpav.updated}` : ''}` : '');
-  return res;
+  return base;
 }
 
 // ---------------- evening check ----------------
@@ -138,7 +152,7 @@ function renderEvening(res, prev) {
     media: ['🟡', 'Probabile, ma ricontrolla domattina', 'Prima di stendere guarda di nuovo l’app: dopo le 7 sono uscite le corse della notte.'],
     bassa: ['⚠️', 'Affidabilità bassa: la previsione per domani può cambiare', 'Non contarci troppo e ricontrolla domattina prima di stendere.'],
   }[chk.rel];
-  const alt = chk.rel !== 'alta' ? res.days.filter(d => d.d !== 1 && d.score != null && !d.lateToday).sort((a, b) => b.score - a.score)[0] : null;
+  const alt = chk.rel !== 'alta' ? res.days.filter(d => d.d !== 1 && d.score != null && !d.lateToday && !d.started).sort((a, b) => b.score - a.score)[0] : null;
   const ens = chk.ens;
   const tr = chk.trend;
   box.className = `evening r-${chk.rel}`;
@@ -200,19 +214,42 @@ function renderHero({ best, days }) {
 }
 
 // Today: what was forecast last evening, what the nearest station measured so far, link to the comparison page.
-function eveningVsNow(day) {
-  const h = hist.day(day.date);
+// base = today with the laundry hung at the start of the window, like the evening check: same window, fair comparison.
+function eveningVsNow(base) {
+  const h = hist.day(base.date);
   const e = h?.auto20 || h?.serale;
-  if (!e || day.score == null) return null;
-  const nowCat = Core.category(day.score), cat = e.cat ?? Core.category(e.score), same = nowCat === cat;
+  if (!e || base.score == null) return null;
+  const nowCat = Core.category(base.score), cat = e.cat ?? Core.category(e.score), same = nowCat === cat;
   const who = h?.auto20 ? `Verifica delle ${hhmmIso(e.at)} di ieri` : `La tua verifica di ieri alle ${hhmmIso(e.at)}`;
   return el('div', { class: `track-eve ${same ? 'same' : 'changed'}` },
-    `${who}: ${e.score} (affidabilità ${e.rel}) → ora ${day.score}: `,
+    `${who}: ${e.score} (affidabilità ${e.rel}) → ora ${base.score}, stesa alle ${fmtH(base.start)}: `,
     el('b', {}, same ? 'confermato ✓' : nowCat > cat ? 'migliorato' : 'peggiorato'));
+}
+// Ora di stesa di oggi: di default l'inizio della finestra; più tardi (dall'ora attuale in poi) solo se la scegli.
+function stesaPicker(day) {
+  const cur = stesaOggi();
+  const hours = [];
+  for (let H = Math.max(day.winStart + 1, Math.ceil(Core.nowHourFloat())); H < day.end; H++) hours.push(H);
+  if (cur != null && cur > day.winStart && !hours.includes(cur)) hours.unshift(cur);    // scelta prima, ora già passata
+  const sel = el('select', { onchange: e => { setStesa(e.target.value === '' ? null : Number(e.target.value)); if (lastRender) render(...lastRender); } },
+    el('option', { value: '' }, `alle ${fmtH(day.winStart)} (inizio della finestra)`),
+    hours.map(H => el('option', { value: String(H) }, `alle ${fmtH(H)}`)));
+  sel.value = cur != null && cur > day.winStart ? String(cur) : '';
+  return el('label', { class: 'stesa' }, el('span', {}, 'Calcolato con stesa '), sel);
+}
+// Only with a later hang time chosen: how much it costs compared to hanging at the start of the window.
+function lateLine(day, base) {
+  if (!base || day.start === base.start || base.score == null) return null;
+  const what = day.lateToday ? 'troppo tardi, restano meno di 3 ore di finestra'
+    : `punteggio ${day.score} invece di ${base.score} · ${day.dryAt ? `asciutto verso le ${fmtH(day.dryAt)}` : `asciutto al ${Math.round(day.dryFrac * 100)}% al tramonto`}`;
+  return el('div', { class: 'track-eve late' }, `Stendendo alle ${fmtH(day.start)} invece che alle ${fmtH(base.start)}: `, el('b', {}, what));
 }
 function todayTrack(day) {
   const box = el('div', { class: 'track' });
-  const ev = eveningVsNow(day);
+  box.append(stesaPicker(day));
+  const late = lateLine(day, baseToday);
+  if (late) box.append(late);
+  const ev = baseToday && eveningVsNow(baseToday);
   if (ev) box.append(ev);
   const c = obsState?.compare, st = obsState?.pick?.main;
   if (c?.lastObs && st) {
@@ -286,7 +323,7 @@ function renderDays({ days, best }) {
     card.append(el('header', { class: 'day-head' },
       el('div', {},
         el('h3', {}, dayName(day.date, day.d), ' ', el('span', { class: 'muted' }, dateShort(day.date))),
-        el('div', { class: `verdict t-${v.key}` }, day.lateToday ? 'Troppo tardi per oggi' : v.label),
+        el('div', { class: `verdict t-${v.key}` }, day.lateToday ? (day.start > day.winStart ? `Troppo tardi per stendere alle ${fmtH(day.start)}` : 'Troppo tardi per oggi') : v.label),
         day.lateToday ? null : whyLine(day, v),
         day.lateToday ? null : hintLine(day, v)),
       day.lateToday ? null : scoreRing(day, 48)));

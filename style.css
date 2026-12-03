@@ -224,6 +224,9 @@ table.models { width: 100%; border-collapse: collapse; font-size: 13px; margin-t
 .track-eve { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); }
 .track-eve.same b { color: var(--c-great); } .track-eve.changed b { color: var(--c-iffy); }
 .track-link { font-size: 13px; font-weight: 600; text-decoration: none; }
+.stesa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); }
+.stesa select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; max-width: 100%; }
+.track-eve.late b { color: var(--fg); font-weight: 600; }
 
 /* ---------- evening check ---------- */
 .evening { margin-top: 12px; background: var(--card); border-radius: 16px; padding: 14px 16px; border: 1px solid var(--line); border-left: 5px solid var(--c-na); }

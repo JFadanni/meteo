@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5        # v5 gira su Node 24: con la v4 GitHub avvisa che Node 20 è deprecato
 
       - name: Recupera il ramo pubblico dati
         env:
