@@ -45,7 +45,7 @@ on:
     # 9, 13, 16, 20, 22 ora italiana = 8, 12, 15, 19, 21 UTC (ora solare); con l'ora legale: 7, 11, 14, 18, 20 UTC.
     # GitHub esegue gli avvii programmati a nome di chi ha modificato per ultimo questa riga: il commit che la cambia
     # deve essere di un account con accesso in scrittura al repository (un autore sconosciuto o senza permessi = nessun avvio).
-    - cron: '17 8,12,15,19,21 * * *'
+    - cron: '17 8,12,15,16,19,21 * * *'
     - cron: '47 8,12,15,19,21 * * *'
   workflow_dispatch:
     inputs:
