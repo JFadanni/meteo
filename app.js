@@ -38,7 +38,7 @@ async function load() {
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
   lastLoadAt = Date.now();
   const base = render(raw, zone, inVeneto);
-  hist.snapshot(base);                                  // track how the forecast for today/tomorrow evolves (oggi: stesa all'inizio)
+  hist.snapshot(base, new Date(), place);               // track how the forecast for today/tomorrow evolves (oggi: stesa all'inizio)
   loadObs(seq, place);
   loadVerifiche(seq, place);
 }
@@ -52,7 +52,7 @@ async function loadVerifiche(seq, place) {
       const v = await fetchVerifica20(d, place);
       if (!v || !isCurrent(seq)) return;
       verifiche20[d] = v;
-      hist.set(d, 'auto20', auto20Record(v));
+      hist.set(d, 'auto20', auto20Record(v), place);
     } catch { /* not computed yet, or location not archived */ }
   }));
   if (isCurrent(seq) && lastRender) render(...lastRender);
@@ -226,15 +226,18 @@ function eveningVsNow(base) {
     `${who}: ${e.score} (affidabilità ${e.rel}) → ora ${base.score}, stesa alle ${fmtH(base.start)}: `,
     el('b', {}, same ? 'confermato ✓' : nowCat > cat ? 'migliorato' : 'peggiorato'));
 }
-// Ora di stesa di oggi: di default l'inizio della finestra; più tardi (dall'ora attuale in poi) solo se la scegli.
+// Ora di stesa di oggi: di default l'inizio della finestra; un'altra ora solo se la scegli. Tutte le ore della finestra,
+// anche quelle già passate: è l'ora a cui hai steso davvero (il cerchio interno dice quanto è asciutto adesso), o a cui
+// pensi di stendere. Le ore dopo l'ora attuale sono segnate.
 function stesaPicker(day) {
   const cur = stesaOggi();
   const hours = [];
-  for (let H = Math.max(day.winStart + 1, Math.ceil(Core.nowHourFloat())); H < day.end; H++) hours.push(H);
-  if (cur != null && cur > day.winStart && !hours.includes(cur)) hours.unshift(cur);    // scelta prima, ora già passata
+  for (let H = day.winStart + 1; H < day.end; H++) hours.push(H);
+  if (cur != null && cur > day.winStart && !hours.includes(cur)) hours.push(cur);       // fuori dalla finestra di oggi (non dovrebbe)
+  const nowH = Core.nowHourFloat();
   const sel = el('select', { onchange: e => { setStesa(e.target.value === '' ? null : Number(e.target.value)); if (lastRender) render(...lastRender); } },
     el('option', { value: '' }, `alle ${fmtH(day.winStart)} (inizio della finestra)`),
-    hours.map(H => el('option', { value: String(H) }, `alle ${fmtH(H)}`)));
+    hours.map(H => el('option', { value: String(H) }, `alle ${fmtH(H)}${H > nowH ? ' (più tardi)' : ''}`)));
   sel.value = cur != null && cur > day.winStart ? String(cur) : '';
   return el('label', { class: 'stesa' }, el('span', {}, 'Calcolato con stesa '), sel);
 }
@@ -242,8 +245,8 @@ function stesaPicker(day) {
 function lateLine(day, base) {
   if (!base || day.start === base.start || base.score == null) return null;
   const what = day.lateToday ? 'troppo tardi, restano meno di 3 ore di finestra'
-    : `punteggio ${day.score} invece di ${base.score} · ${day.dryAt ? `asciutto verso le ${fmtH(day.dryAt)}` : `asciutto al ${Math.round(day.dryFrac * 100)}% al tramonto`}`;
-  return el('div', { class: 'track-eve late' }, `Stendendo alle ${fmtH(day.start)} invece che alle ${fmtH(base.start)}: `, el('b', {}, what));
+    : `punteggio ${day.score} invece di ${base.score} · ${day.dryAt ? `asciutto verso le ${fmtH(day.dryAt)}` : `asciutto al ${Math.round(day.dryFrac * 100)}% al ritiro (${fmtH(day.end)})`}`;
+  return el('div', { class: 'track-eve late' }, `Previsione stendendo alle ${fmtH(day.start)} invece che alle ${fmtH(base.start)}: `, el('b', {}, what));
 }
 function todayTrack(day) {
   const box = el('div', { class: 'track' });

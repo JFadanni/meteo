@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v16';
+const VERSIONE = 'v17';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -300,46 +300,91 @@ const VARS_URL = 'https://github.com/JFadanni/meteo/settings/variables/actions';
 const evenArchivePath = date => `archivio/${date.slice(0, 4)}/${date}/sera/`;
 
 // ---------------- local history (this phone only; exportable for the calibration) ----------------
-// bucato.storico = { 'YYYY-MM-DD': { snaps: [{at, d, score, P, dryFrac, dryAt, conf, load}], serale: {...}, esito: {...} } }
+// One history per place, so forecasts, checks and outcomes of different places never mix:
+// bucato.storico = { v: 2, luoghi: { '<lat,lon>': { nome, lat, lon, usato, giorni: { 'YYYY-MM-DD': {
+//   snaps: [{at, d, score, P, dryFrac, dryAt, conf, load, start}], serali: [...], serale, auto20, esito } } } } }
+// A place within PLACE_RADIUS_KM of one already kept is the same place (a GPS position moves a little every time).
+// Kept: HIST_DAYS days per place, the HIST_PLACES places used most recently (always including the app's place).
+// Up to v16 the history was { 'YYYY-MM-DD': {...} } with no place: at the first use it goes to the app's place.
 const LS_HIST = 'bucato.storico';
+const HIST_DAYS = 60, HIST_PLACES = 10, PLACE_RADIUS_KM = 2;
+const isYMD = k => /^\d{4}-\d{2}-\d{2}$/.test(k);
 const hist = {
-  all() { return store.get(LS_HIST) || {}; },
+  load() {
+    let h = store.get(LS_HIST);
+    if (h && h.v === 2 && h.luoghi && typeof h.luoghi === 'object') return h;
+    const old = h && typeof h === 'object' ? Object.fromEntries(Object.entries(h).filter(([k]) => isYMD(k))) : {};
+    h = { v: 2, luoghi: {} };
+    if (Object.keys(old).length) this.placeOf(h, loc, true).giorni = old;
+    this.save(h);
+    return h;
+  },
   save(h) {
-    const keys = Object.keys(h).sort();
-    for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete h[k];   // keep ~2 months
+    for (const e of Object.values(h.luoghi)) {
+      const days = Object.keys(e.giorni).sort();
+      for (const k of days.slice(0, Math.max(0, days.length - HIST_DAYS))) delete e.giorni[k];
+    }
+    const app = this.placeId(h, loc);                    // the app's own place is never dropped
+    const ids = Object.keys(h.luoghi).filter(id => id !== app)
+      .sort((x, y) => String(h.luoghi[y].usato).localeCompare(String(h.luoghi[x].usato)));
+    for (const id of ids.slice(HIST_PLACES - (app ? 1 : 0))) delete h.luoghi[id];
     store.set(LS_HIST, h);
   },
-  day(date) { return this.all()[date] || null; },
-  // one snapshot per day shown, at most one every 30 min (the last one wins)
-  snapshot(res, at = new Date()) {
-    const h = this.all();
-    for (const day of res.days.slice(0, 2)) {
-      if (day.score == null) continue;
-      const e = (h[day.date] ||= { snaps: [] });
-      // start: ora di stesa del calcolo (da v14 anche oggi l'inizio della finestra; prima, per oggi, l'ora di apertura)
-      const snap = { at: at.toISOString(), d: day.d, score: day.score, P: round2(day.P), dryFrac: round2(day.dryFrac),
-        dryAt: day.dryAt != null ? round2(day.dryAt) : null, conf: day.conf, load: day.load, start: day.start };
-      const last = e.snaps[e.snaps.length - 1];
-      if (last && at - Date.parse(last.at) < 30 * 60e3) e.snaps[e.snaps.length - 1] = snap; else e.snaps.push(snap);
-      e.snaps = e.snaps.slice(-24);
+  // Id of the place kept for p ({ lat, lon }): the nearest within PLACE_RADIUS_KM, or null.
+  placeId(h, p) {
+    let best = null, bd = Infinity;
+    for (const [id, e] of Object.entries(h.luoghi)) {
+      const d = Core.stationDistance(e, p.lat, p.lon, null).dKm;
+      if (d <= PLACE_RADIUS_KM && d < bd) { best = id; bd = d; }
     }
-    this.save(h);
+    return best;
   },
-  set(date, key, value) { const h = this.all(); (h[date] ||= { snaps: [] })[key] = value; this.save(h); },
-  // Evening checks made by the app for `date`: all kept in `serali` (one per 30 min); `serale` is the reference one,
-  // i.e. the latest made from 20:00 on (after the 12 UTC runs), or else simply the latest.
-  addCheck(date, check) {
-    const h = this.all(), e = (h[date] ||= { snaps: [] });
-    const list = e.serali || (e.serale ? [e.serale] : []);
-    const last = list[list.length - 1];
-    if (last && Date.parse(check.at) - Date.parse(last.at) < 30 * 60e3 && isAfter20(last.at) === isAfter20(check.at)) list[list.length - 1] = check;
-    else list.push(check);
-    e.serali = list.slice(-8);
-    e.serale = [...e.serali].reverse().find(c => isAfter20(c.at)) || e.serali[e.serali.length - 1];
-    this.save(h);
+  // The entry of place p ({ name, lat, lon }); with create, a new one if none is kept.
+  placeOf(h, p, create = false) {
+    let best = this.placeId(h, p);
+    if (!best && !create) return null;
+    if (!best) { best = `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`; h.luoghi[best] = { lat: round3(p.lat), lon: round3(p.lon), giorni: {} }; }
+    const e = h.luoghi[best];
+    if (create) { e.nome = p.name ?? p.nome ?? e.nome; e.usato = new Date().toISOString(); }
     return e;
   },
+  edit(p, f) { const h = this.load(); const r = f(this.placeOf(h, p, true).giorni); this.save(h); return r; },
+  all(p = loc) { return this.placeOf(this.load(), p)?.giorni || {}; },
+  places() { return Object.values(this.load().luoghi); },
+  day(date, p = loc) { return this.all(p)[date] || null; },
+  // one snapshot per day shown, at most one every 30 min (the last one wins)
+  snapshot(res, at = new Date(), p = loc) {
+    this.edit(p, g => {
+      for (const day of res.days.slice(0, 2)) {
+        if (day.score == null) continue;
+        const e = (g[day.date] ||= { snaps: [] });
+        // start: ora di stesa del calcolo (da v14 anche oggi l'inizio della finestra; prima, per oggi, l'ora di apertura)
+        const snap = { at: at.toISOString(), d: day.d, score: day.score, P: round2(day.P), dryFrac: round2(day.dryFrac),
+          dryAt: day.dryAt != null ? round2(day.dryAt) : null, conf: day.conf, load: day.load, start: day.start };
+        e.snaps ||= [];
+        const last = e.snaps[e.snaps.length - 1];
+        if (last && at - Date.parse(last.at) < 30 * 60e3) e.snaps[e.snaps.length - 1] = snap; else e.snaps.push(snap);
+        e.snaps = e.snaps.slice(-24);
+      }
+    });
+  },
+  set(date, key, value, p = loc) { this.edit(p, g => { (g[date] ||= { snaps: [] })[key] = value; }); },
+  // Evening checks made by the app for `date`: all kept in `serali` (one per 30 min); `serale` is the reference one,
+  // i.e. the latest made from 20:00 on (after the 12 UTC runs), or else simply the latest.
+  addCheck(date, check, p = loc) {
+    return this.edit(p, g => {
+      const e = (g[date] ||= { snaps: [] });
+      const list = e.serali || (e.serale ? [e.serale] : []);
+      const last = list[list.length - 1];
+      if (last && Date.parse(check.at) - Date.parse(last.at) < 30 * 60e3 && isAfter20(last.at) === isAfter20(check.at)) list[list.length - 1] = check;
+      else list.push(check);
+      e.serali = list.slice(-8);
+      e.serale = [...e.serali].reverse().find(c => isAfter20(c.at)) || e.serali[e.serali.length - 1];
+      return e;
+    });
+  },
 };
+const round3 = x => Math.round(x * 1000) / 1000;
 const round2 = x => (x == null ? null : Math.round(x * 100) / 100);
 const isAfter20 = iso => Core.nowHourFloat(new Date(iso)) >= Core.EVENING_HOUR;
 
