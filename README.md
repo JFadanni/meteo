@@ -153,9 +153,10 @@ A day's folder therefore holds everything needed to compare forecast and outcome
 | `test/verifica_serale.test.js` | Server evening-check helpers (ARPAV XML parsing): `node test/verifica_serale.test.js` |
 | `aggiorna.js` | On-demand update of the observations: when to ask, `workflow_dispatch` and following the run (no DOM) |
 | `test/aggiorna.test.js` | 2-hour rule, dispatch and errors with a fake GitHub API: `node test/aggiorna.test.js` |
+| `test/versione.test.js` | Same version in `sw.js` and `shared.js`, every page script in the service-worker shell: `node test/versione.test.js` |
 | `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
 | `app.js` | Main page UI and the evening check card |
 | `confronto.html`, `confronto.js` | Forecast vs observed page |
 | `tools/archivia.py`, `tools/verifica_serale.js`, `tools/localita.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |
 | `index.html`, `style.css` | Page (mobile-first, light and dark mode) |
-| `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell |
+| `manifest.webmanifest`, `sw.js`, `icons/` | PWA install and offline shell. The service worker is network-first and revalidates every file with the server (`cache: 'no-cache'`), so a deploy reaches the phone at the next opening despite GitHub Pages' `max-age=600`. When app files change, bump `CACHE` in `sw.js` and `VERSIONE` in `shared.js` (shown at the bottom of each page) |

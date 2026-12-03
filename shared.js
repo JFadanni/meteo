@@ -8,6 +8,9 @@ const OM_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
 const LS_LOC = 'bucato.location';
 const LS_CACHE = 'bucato.cache';
 
+// Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
+// Shown at the bottom of every page, so it is easy to see which version the phone is running.
+const VERSIONE = 'v13';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -360,3 +363,10 @@ async function fetchVerifica20(date, { lat, lon }) {
 // What the local history keeps of a server check (hist 'auto20'), for the main page and the comparison page.
 const auto20Record = v => ({ at: v.emessa, score: v.score, rel: v.rel, R: v.R, pSame: v.ens?.pSame ?? null, q10: v.ens?.q10, q90: v.ens?.q90,
   verdetto: v.verdetto, carico: v.carico, cat: Core.category(v.score) });
+
+// ---------------- version and service worker (both pages) ----------------
+document.querySelector('footer.foot')?.append(el('div', { class: 'versione' }, `Bucato ${VERSIONE}`));
+// updateViaCache 'none': the browser checks sw.js on the server at every page load, never in its HTTP cache
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
