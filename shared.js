@@ -64,11 +64,13 @@ async function getXML(url, cached = false) {
   return doc;
 }
 
-function fetchDeterministic({ lat, lon }) {
+// pastDays: also the previous days (the comparison page uses 1 for yesterday's comparison).
+function fetchDeterministic({ lat, lon }, { pastDays = 0 } = {}) {
   const q = new URLSearchParams({
     latitude: lat, longitude: lon, hourly: Core.HOURLY_VARS.join(','),
     models: Core.MODELS.map(m => m.id).join(','), forecast_days: 6, timezone: Core.TZ,
   });
+  if (pastDays) q.set('past_days', pastDays);
   return getJSON(`${OM}?${q}`);
 }
 function fetchEnsemble({ lat, lon }) {
@@ -87,8 +89,9 @@ function fetchPrevious({ lat, lon }) {
   });
   return getJSON(`https://previous-runs-api.open-meteo.com/v1/forecast?${q}`);
 }
-function fetchSun({ lat, lon }) {
+function fetchSun({ lat, lon }, { pastDays = 0 } = {}) {
   const q = new URLSearchParams({ latitude: lat, longitude: lon, daily: 'sunrise,sunset', forecast_days: 6, timezone: Core.TZ });
+  if (pastDays) q.set('past_days', pastDays);
   return getJSON(`${OM}?${q}`);
 }
 
@@ -345,3 +348,6 @@ async function fetchVerifica20(date, { lat, lon }) {
   const e = nearestArchived(v.localita, lat, lon);
   return e && e.score != null ? { ...e, emessa: v.emessa, giorno: v.giorno } : null;
 }
+// What the local history keeps of a server check (hist 'auto20'), for the main page and the comparison page.
+const auto20Record = v => ({ at: v.emessa, score: v.score, rel: v.rel, R: v.R, pSame: v.ens?.pSame ?? null, q10: v.ens?.q10, q90: v.ens?.q90,
+  verdetto: v.verdetto, carico: v.carico, cat: Core.category(v.score) });

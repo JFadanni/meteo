@@ -75,6 +75,8 @@ The page also shows:
 - how the forecast for today changed;
 - the history of evening checks next to what actually happened, exportable as JSON.
 
+**Yesterday, until 12:00.** In the morning, until 12:00 Italian time (`Core.YESTERDAY_UNTIL`), the page also shows the whole of yesterday with the same sections: summary and errors, drying, hour-by-hour charts and table. It compares the observations with the forecast issued at 20:00 the day before yesterday and with the most recent forecast for yesterday (Open-Meteo `past_days=1`, close to an analysis). It also shows the ARPAV bulletin archived for yesterday. Missing pieces are listed and the rest is shown. The station files cover about 60 hours, so yesterday is complete once the morning data have been downloaded. The full day also replaces the partial outcome saved for yesterday in the local history (`esito`).
+
 ### Evening check (main page)
 From 17:00, when tomorrow is the best day, the app checks how likely the verdict is to hold until the morning. It also runs on demand with the button in tomorrow's card. Each signal lowers a reliability index R. The result is *alta* if R ≥ 0.7, *media* if R ≥ 0.45, *bassa* otherwise.
 1. **Ensemble:** the full drying and rain calculation is redone for each member that has humidity and radiation (up to 103 members). The check counts the weighted share of members whose score stays in the same band (<30, 30–49, 50–69, ≥70). R drops by 1.2 × (1 − that share).
@@ -91,7 +93,8 @@ When reliability is low, the app says so and suggests the best alternative day.
 **Server check at 20:00.** The 20:00 slot of the data job runs `tools/verifica_serale.js` (Node, with the same `core.js`) on the forecast it has just archived. It covers every locality, with the load and setup set for it, and runs even if the app is never opened.
 - The full result goes to the archive (`sera/verifica_<locality>.json`).
 - A summary goes to the public branch (`verifica/<day>.json`, last 7 days), and the app shows it next to its own check.
-- The next morning, today's card compares the current forecast with the 20:00 check (the server's one, or else the app's), and the comparison page lists all of them.
+- The next morning, today's card compares the current forecast with the 20:00 check (the server's one, or else the app's), and the comparison page lists all of them. The comparison page downloads the server check itself, so it shows it even if the main page was not opened.
+- If the 20:00 slot is missed, the first run after 22:00 does it (evening forecast and check), and the next one does the 22:00 observations.
 
 ### Data job and archive (for calibration)
 `tools/archivia.py` uses only the Python standard library. A GitHub Action (`.github/workflows/dati.yml`) runs it in four time slots (Italian time). Each slot runs once a day, at the first run inside its window (a slot lasts until the next one starts):
