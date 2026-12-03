@@ -34,10 +34,10 @@ const isAppLocation = () => Math.abs(view.lat - loc.lat) < 1e-4 && Math.abs(view
 
 // force: tasto ⟳ (chiede l'aggiornamento dei dati osservati anche se hanno meno di 2 ore)
 // Ogni caricamento ha un numero: le risposte che arrivano dopo l'inizio di uno più nuovo (es. hai cambiato località)
-// si scartano, e la località e "è quella dell'app?" si fissano all'inizio.
+// si scartano, e la località si fissa all'inizio.
 let loadSeq = 0;
 async function load({ force = false } = {}) {
-  const seq = ++loadSeq, place = view, appLoc = isAppLocation();
+  const seq = ++loadSeq, place = view;
   const stale = () => seq !== loadSeq;
   $('#place').textContent = place.name;
   setStatus('Caricamento…');
@@ -81,10 +81,10 @@ async function load({ force = false } = {}) {
   const scoreArgs = { sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: place.lat, stesa, stesaDate: today };
   const eveDay = eveP ? Core.analyse({ ...scoreArgs, det: eveP, now: Core.localToUTC(ieri, Core.EVENING_HOUR) }).days[1] : null;
 
-  // the server's evening check for today (issued yesterday at 20:00): kept in the history of the app's location
-  if (ok(ver20) && appLoc) hist.set(today, 'auto20', auto20Record(ok(ver20)));
+  // the server's evening check for today (issued yesterday at 20:00), in this place's history
+  if (ok(ver20)) hist.set(today, 'auto20', auto20Record(ok(ver20)), place);
 
-  saveEsito(today, cmpBase, obs, appLoc);
+  saveEsito(today, cmpBase, obs, place);
   renderDay(DAY_CTX.oggi, cmp, { obs, eve: ok(eve), arpav: ok(arpEve) });
 
   $('#ieri').hidden = !withIeri;
@@ -95,12 +95,12 @@ async function load({ force = false } = {}) {
     if (obs?.pick && !cmpY.lastObs) missing.push('le osservazioni delle stazioni');
     if (!eveYP) missing.push('la previsione delle 20 dell’altro ieri');
     if (inVeneto && !ok(arpEveY)) missing.push('il bollettino ARPAV delle 16 dell’altro ieri');
-    saveEsito(ieri, cmpY, obs, appLoc);
+    saveEsito(ieri, cmpY, obs, place);
     renderDay(DAY_CTX.ieri, cmpY, { obs, eve: ok(eveY), arpav: ok(arpEveY), missing });
   }
   const evo = { eveDay, arpEve: ok(arpEve), cmp, observed: Core.observedDay(cmp), station: obs?.pick?.main?.nome, stesa };
   renderEvolution(evo);
-  renderHistory();
+  renderHistory(place);
   // la sera (osservazioni su tutta la finestra): anche la previsione delle 9 di stamattina, con le corse di quell'ora
   if (evo.observed) {
     try {
@@ -112,16 +112,16 @@ async function load({ force = false } = {}) {
 }
 const MORNING_HOUR = 9;   // la previsione "del mattino": le corse disponibili alle 9, come la fascia 9 dell'archivio
 
-// Outcome of a day, for the local history (and the calibration): observed drying and model errors. The history belongs
-// to the app's own location. A longer observation of the day replaces a shorter one, never the opposite: in the
-// morning yesterday's full day replaces what was saved while it was still going on.
-function saveEsito(date, c, obs, appLoc) {
-  if (!c.drying.obs || !appLoc) return;
-  const old = hist.day(date)?.esito;
+// Outcome of a day, for the local history of the place (and the calibration): observed drying and model errors. A
+// longer observation of the day replaces a shorter one, never the opposite: in the morning yesterday's full day
+// replaces what was saved while it was still going on.
+function saveEsito(date, c, obs, place) {
+  if (!c.drying.obs) return;
+  const old = hist.day(date, place)?.esito;
   if (old && old.until > c.drying.obs.until) return;
   hist.set(date, 'esito', { at: new Date().toISOString(), station: obs.pick.main.id, until: c.drying.obs.until,
     dryFrac: round2(c.drying.obs.dryFrac), dryAt: round2(c.drying.obs.dryAt), rain: round2(c.rain?.obs),
-    biasT: round2(c.stats.T?.eve?.bias), biasRH: round2(c.stats.RH?.eve?.bias), load: loadType });
+    biasT: round2(c.stats.T?.eve?.bias), biasRH: round2(c.stats.RH?.eve?.bias), load: loadType }, place);
 }
 
 function renderDay(ctx, c, info) {
@@ -366,14 +366,14 @@ function renderEvolution({ eveDay, arpEve, cmp, observed, morning, morningError,
 }
 
 // ---------------- evening checks vs what happened ----------------
-function renderHistory() {
+function renderHistory(place) {
   const box = $('#history');
-  const all = hist.all();
+  const all = hist.all(place);
   const dates = Object.keys(all).filter(d => all[d].serale || all[d].auto20 || all[d].esito).sort().reverse();
   box.hidden = false;
-  box.replaceChildren(el('h2', {}, 'Verifiche serali e com’è andata'));
+  box.replaceChildren(el('h2', {}, 'Verifiche serali e com’è andata'), el('p', { class: 'muted small' }, `Storico di ${place.name} su questo telefono.`));
   if (!dates.length) {
-    box.append(el('p', { class: 'muted' }, 'Ancora vuoto. Ogni sera in cui domani è il giorno migliore, l’app salva la verifica; qui la vedrai accanto all’asciugatura calcolata col meteo osservato.'));
+    box.append(el('p', { class: 'muted' }, 'Ancora vuoto. Ogni sera in cui domani è il giorno migliore, l’app salva la verifica (per le località archiviate anche quella automatica delle 20); qui la vedrai accanto all’asciugatura calcolata col meteo osservato.'));
   } else {
     const rows = dates.map(d => {
       const s = all[d].auto20 || all[d].serale, e = all[d].esito;
@@ -390,10 +390,12 @@ function renderHistory() {
   }
   box.append(el('div', { class: 'export' },
     el('button', { type: 'button', onclick: exportHistory }, 'Esporta lo storico (JSON)'),
-    el('span', { class: 'muted small' }, ' per la taratura: previsioni salvate, verifiche serali ed esiti di questo telefono.')));
+    el('span', { class: 'muted small' }, ' per la taratura: previsioni salvate, verifiche serali ed esiti di questo telefono, per tutte le località.')));
 }
 function exportHistory() {
-  const data = { app: 'bucato', esportato: new Date().toISOString(), luogo: { nome: loc.name, lat: round2(loc.lat), lon: round2(loc.lon) }, setup, carico: loadType, storico: hist.all() };
+  // versione 2: uno storico per località (luoghi), come in bucato.storico; luogo = la località dell'app
+  const data = { app: 'bucato', versione: 2, esportato: new Date().toISOString(), luogo: { nome: loc.name, lat: round2(loc.lat), lon: round2(loc.lon) },
+    setup, carico: loadType, luoghi: hist.places() };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `bucato-storico-${Core.todayYMD()}.json` });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
