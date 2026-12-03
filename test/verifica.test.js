@@ -52,6 +52,25 @@ const res = Core.analyse({ det, sun: sunJson, lat, now: NOW, load: 'leggero', se
 const tomorrow = res.days[1];
 check('synthetic tomorrow is a good drying day', tomorrow.score >= 50, `score ${tomorrow.score}, dryFrac ${tomorrow.dryFrac.toFixed(2)}`);
 
+// ---- today: hung at the start of the window, whatever the hour (a later hang time only if chosen) ----
+const at = h => new Date(Date.UTC(2026, 10, 30, h - 1));   // h ora italiana (inverno) del 30/11
+const today = (h, stesa) => Core.analyse({ det, sun: sunJson, lat, now: at(h), load: 'leggero', setup: { site: 'aperto', spacing: 'normale' }, stesa });
+const t9 = today(9).days[0], t14 = today(14).days[0], t20 = today(20).days[0];
+check('oggi alle 9: finestra dalle 9 (alba 7:30 + 1,5 h)', t9.start === 9 && t9.winStart === 9);
+check('oggi alle 14 e alle 20: stessa finestra e stesso punteggio delle 9', t14.start === 9 && t20.start === 9 && t14.score === t9.score && t20.score === t9.score && t14.dryAt === t9.dryAt,
+  `${t9.score} / ${t14.score} / ${t20.score}`);
+check('oggi alle 9 non è ancora iniziata, alle 14 sì', !t9.started && t14.started);
+check('giorno migliore alle 9: può essere oggi', today(9).best?.d === 0, `migliore d=${today(9).best?.d}`);
+check('giorno migliore alle 14: non più oggi (ora di stesa passata)', today(14).best && today(14).best.d !== 0, `migliore d=${today(14).best?.d}`);
+const s13 = today(12, 13), s13d = s13.days[0];
+check('stesa scelta alle 13: finestra dalle 13, punteggio più basso', s13d.start === 13 && s13d.winStart === 9 && s13d.score < t9.score && !s13d.started,
+  `${s13d.score} invece di ${t9.score}`);
+check('stesa scelta alle 13, alle 12: oggi resta tra i giorni consigliabili', !s13d.started && s13.best && (s13.best.d === 0 || s13.best.score > s13d.score),
+  `migliore d=${s13.best?.d} (${s13.best?.score}), oggi ${s13d.score}`);
+check('stesa scelta alle 14 (fine finestra 16): troppo tardi', today(12, 14).days[0].lateToday && today(12, 14).days[0].score == null);
+check('stesa prima dell’inizio o non intera: ignorata', today(12, 8).days[0].start === 9 && today(12, 10.5).days[0].start === 9);
+check('stesa vale solo per oggi', s13.days[1].start === s13.days[1].winStart);
+
 // ---- mergeRuns: single-model responses → multi-model ----
 const single = id => ({ id, json: { hourly: { time: keys.slice(10, 40), ...Object.fromEntries(Core.HOURLY_VARS.map(v => [v, keys.slice(10, 40).map(() => 1)])) } } });
 const merged = Core.mergeRuns([single('icon_d2'), { id: 'ecmwf_ifs', json: { hourly: { time: keys.slice(0, 20), temperature_2m: keys.slice(0, 20).map(() => 2) } } }]);

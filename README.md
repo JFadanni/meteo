@@ -38,7 +38,7 @@ Open `http://localhost:8080` in Firefox and install it as above. `localhost` cou
 > Opening `index.html` directly as a `file://` URL also shows forecasts, but GPS and offline install won't work.
 
 ## How the score works
-- **Drying window:** from about 1.5 h after sunrise to just before sunset. For today, it starts from the current hour.
+- **Drying window:** from about 1.5 h after sunrise to just before sunset. Today too: the score assumes the laundry was hung at the start of the window, so it doesn't drop as the hours pass and it can be compared with the previous evening's check. A later hang time is used only when chosen in today's card ("Calcolato con stesa", any hour from the current one on, valid for that day only); the card then shows the score with that hour next to the one with the laundry hung at the start. Once today's hang time is more than half an hour in the past, today is no longer a candidate for the best day.
 - **Drying rate:** the Penman combination equation for a saturated surface, per m² of hung laundry with both faces evaporating: `λE = (Δ·Rn + 2·h·VPD)/(Δ+γ)`.
   - *Where and how you hang it* (the "Come stendi" panel, saved on the phone). Garden, balcony or covered balcony set the wind at the laundry (0.5 / 0.3 / 0.2 × the 10 m wind) and how much of the sky it sees. The rack (crowded, normal, well spaced) scales convection (0.45 / 0.6 / 0.8) and the share of laundry reached by sun and sky (0.2 / 0.35 / 0.6), because inner rows are shaded by outer ones.
   - *Wind:* `h = (2.8 + 3.0·u)·conv` W m⁻² K⁻¹ (Watmuff et al. 1977), with a minimum of 0.3 m/s for free convection.
