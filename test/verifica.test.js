@@ -103,6 +103,43 @@ check('observed drying slower than forecast (colder, more humid)', cmp.drying.ob
   `obs ${cmp.drying.obs.dryFrac.toFixed(2)} vs forecast ${cmp.drying.now.dryFrac.toFixed(2)}`);
 check('forecast drying cut at the last observed hour', cmp.drying.now.until === cmp.drying.obs.until, `${cmp.drying.now.until} / ${cmp.drying.obs.until}`);
 
+// ---- com'è andata: punteggio dai dati osservati, solo a finestra completa ----
+check('punteggio: stessa formula per previsione e osservato (scoreOf)', t9.score === Core.scoreOf({ dryFrac: t9.dryFrac, P: t9.P, gust: t9.gust, damp: t9.fogArpav || t9.rhMean > 92 }));
+check('osservato fino alle 15, finestra fino alle 16: ancora niente esito', Core.observedDay(cmp) === null);
+const obsUpTo = (n, rainAt = null) => Core.obsByHour({ main: { id: 234, time: keys.slice(0, n), T: keys.slice(0, n).map(k => sky(k).T - 1), RH: keys.slice(0, n).map(k => sky(k).RH + 10),
+  P: keys.slice(0, n).map(k => (k.slice(11, 13) === rainAt ? 0.6 : 0)) }, sun: { id: 111, time: keys.slice(0, n), SW: keys.slice(0, n).map(k => sky(k).ghi) }, wind: null });
+const sera = { det, sun: sunJson, lat, load: 'leggero', setup: { site: 'aperto' }, now: new Date('2026-11-30T19:30:00Z') };
+const cmpSera = Core.compareToday({ ...sera, obs: obsUpTo(20) });
+const od = Core.observedDay(cmpSera);
+check('la sera (osservato fino alle 19): esito su tutta la finestra 9–16', od && od.start === 9 && od.end === 16 && od.P === 0 && od.dryFrac === cmpSera.drying.obs.dryFrac,
+  od && `punteggio ${od.score}, ${od.dryAt != null ? `asciutto alle ${od.dryAt}` : `${od.dryFrac}`}`);
+check('esito: punteggio con la stessa formula (pioggia 0)', od.score === Core.scoreOf({ dryFrac: od.dryFrac, P: 0, damp: od.rhMean > 92 }));
+const odWet = Core.observedDay(Core.compareToday({ ...sera, obs: obsUpTo(20, '12') }));
+check('pioggia osservata nella finestra (0,6 mm) → punteggio 0', odWet.P === 1 && odWet.score === 0 && Math.abs(odWet.rain - 0.6) < 1e-9);
+const odDry = Core.observedDay(Core.compareToday({ ...sera, obs: obsUpTo(20, '07') }));
+check('pioggia prima della finestra: non conta', odDry.P === 0 && odDry.rain === 0);
+const cmp11 = Core.compareToday({ ...sera, obs: obsUpTo(20), stesa: 11 });
+check('confronto con stesa alle 11: finestra 11–16, asciugatura dalle 11', cmp11.window.start === 11 && cmp11.window.winStart === 9 && cmp11.drying.obs.steps[0].H === 11 &&
+  Core.observedDay(cmp11).dryFrac <= od.dryFrac + 1e-9);
+const eve11 = Core.analyse({ det, sun: sunJson, lat, now: NOW, load: 'leggero', setup: { site: 'aperto' }, stesa: 11, stesaDate: '2026-12-01' });
+check('stesa per un altro giorno (previsione di ieri sera per oggi)', eve11.days[1].start === 11 && eve11.days[0].start === 9);
+
+// ---- asciutto adesso (cerchio interno della home) ----
+const dnArgs = { day: t14, load: 'pesante', setup: { site: 'aperto', spacing: 'normale' } };
+check('prima dell’ora di stesa: niente', Core.dryingNow({ ...dnArgs, t: 8.5 }) === null && Core.dryingNow({ ...dnArgs, t: 9 }) === null);
+const dn = t => Core.dryingNow({ ...dnArgs, t });
+check('cresce con le ore', dn(10.5).frac < dn(12).frac && dn(12).frac <= dn(14.5).frac, [10.5, 12, 14.5].map(t => dn(t).frac.toFixed(2)).join(' → '));
+check('dentro l’ora: interpolato fra le due ore intere', dn(11.5).frac > dn(11).frac && dn(11.5).frac < dn(12).frac);
+const endDn = dn(20), curve = Core.dryingCurve(t14.hours.map(({ H }, k) => ({ H, E: t14.meanRates[k], rhs: t14.meanRHs[k] })), { ...Core.DEFAULT_SETUP, ...dnArgs.setup, load: 'pesante' });
+check('dopo il ritiro: fermo alla fine della finestra, come la previsione del giorno', endDn.t === 16 && Math.abs(endDn.frac - (curve.dryAt != null ? 1 : curve.dryFrac)) < 1e-9 && endDn.obsUntil === null,
+  `${endDn.frac.toFixed(3)} / ${curve.dryFrac.toFixed(3)}`);
+const dnObs = Core.dryingNow({ ...dnArgs, t: 14.5, compare: cmp });
+check('con le osservazioni (fino alle 15): usate per le ore già passate', dnObs.obsUntil === 15 && dnObs.frac <= dn(14.5).frac + 1e-9,
+  `oss ${dnObs.frac.toFixed(2)} / prev ${dn(14.5).frac.toFixed(2)}`);
+const dnMix = Core.dryingNow({ ...dnArgs, t: 15.5, compare: Core.compareToday({ obs: obsUpTo(13), det, sun: sunJson, lat, load: 'pesante', setup: { site: 'aperto' }, now: NOW15 }) });
+check('osservato fino alle 12, poi previsione', dnMix.obsUntil === 12, `obsUntil ${dnMix.obsUntil}`);
+check('ora di stesa scelta: si parte da lì', Core.dryingNow({ ...dnArgs, day: s13d, t: 13.5 }).frac < dn(13.5).frac);
+
 // ---- evening check ----
 function ensJson(nMem, wetShare) {                    // ICON-D2-EPS-like members: dry, or rain all afternoon
   const hourly = { time: keys };

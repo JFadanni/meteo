@@ -76,14 +76,6 @@ async function loadObs(raw) {
   } catch { /* station data are optional */ }
 }
 
-// Ora di stesa di oggi scelta nella scheda di oggi: vale solo per la data in cui è stata scelta. null = inizio della finestra.
-const LS_STESA = 'bucato.stesa';
-function stesaOggi() {
-  const v = store.get(LS_STESA);
-  return v && v.date === Core.todayYMD() && Number.isInteger(v.h) ? v.h : null;
-}
-function setStesa(h) { store.set(LS_STESA, h == null ? null : { date: Core.todayYMD(), h }); }
-
 // Returns the analysis with today's laundry hung at the start of the window (the one kept in the history).
 let baseToday = null;
 function render(raw, zone, inVeneto) {
@@ -247,6 +239,7 @@ function lateLine(day, base) {
 function todayTrack(day) {
   const box = el('div', { class: 'track' });
   box.append(stesaPicker(day));
+  if (!day.lateToday) { const dn = dryNowLine(day, dryNowOf(day)); if (dn) box.append(dn); }
   const late = lateLine(day, baseToday);
   if (late) box.append(late);
   const ev = baseToday && eveningVsNow(baseToday);
@@ -301,6 +294,40 @@ function hintLine(day, v) {
   return el('div', { class: 'hint' }, `👉 Invece ${LOAD_PHRASE[k]} entro le ${fmtH(day.byLoad[k].dryAt)}`);
 }
 
+// Today: how dry the laundry hung at the chosen hour would be now (observed hours from the station, then forecast).
+const dryNowOf = day => Core.dryingNow({ day, compare: obsState?.compare, t: Core.nowHourFloat(), load: loadType, setup });
+
+// Double ring for today: outside the score, inside how dry the laundry is now (dn from dryNowOf; null = not hung yet).
+function doubleRing(day, dn, size = 58) {
+  const R = 15.9, r = 11.4, C = 2 * Math.PI * R, c = 2 * Math.PI * r, v = Core.verdict(day);
+  const f = dn ? dn.frac : 0, txt = dn ? `${Math.round(f * 100)}%` : '–';
+  const svg = `<svg viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+    <circle cx="18" cy="18" r="${R}" fill="none" stroke="var(--ring-bg)" stroke-width="3"/>
+    <circle cx="18" cy="18" r="${R}" fill="none" stroke="var(--c-${v.key})" stroke-width="3" stroke-linecap="round"
+      stroke-dasharray="${(C * (day.score ?? 0)) / 100} ${C}" transform="rotate(-90 18 18)"/>
+    <circle cx="18" cy="18" r="${r}" fill="none" stroke="var(--ring-bg)" stroke-width="2.4"/>
+    <circle cx="18" cy="18" r="${r}" fill="none" stroke="var(--dried)" stroke-width="2.4" stroke-linecap="round"
+      stroke-dasharray="${c * f} ${c}" transform="rotate(-90 18 18)"/>
+    <text x="18" y="16.2" text-anchor="middle" dominant-baseline="central" font-size="8.5" font-weight="700" fill="currentColor">${day.score ?? '–'}</text>
+    <text x="18" y="23" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="600" fill="var(--dried)">${txt}</text></svg>`;
+  const s = el('div', { class: 'ring', role: 'img',
+    'aria-label': `Punteggio ${day.score ?? 'n.d.'} su 100; ${dn ? `asciutto al ${Math.round(f * 100)}% adesso` : 'non ancora steso'}` });
+  s.innerHTML = svg; // static template, numeric values only
+  return s;
+}
+// The line under the hang-time picker that explains the inner ring.
+function dryNowLine(day, dn) {
+  if (dn == null) {
+    return Core.nowHourFloat() < day.start ? el('div', { class: 'dry-now' }, el('i'), `Da stendere alle ${fmtH(day.start)}.`) : null;
+  }
+  const at = dn.t >= day.end ? `Al ritiro (${fmtH(day.end)})` : `Adesso (${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })})`;
+  const what = dn.dryAt != null ? `asciutto dalle ${fmtH(dn.dryAt)}` : `asciutto al ${Math.round(dn.frac * 100)}%`;
+  const src = dn.obsUntil == null ? 'secondo la previsione'
+    : dn.obsUntil >= Math.ceil(dn.t) ? `coi dati osservati a ${obsState?.pick?.main?.nome || 'una stazione vicina'}`
+    : `osservato fino alle ${fmtH(dn.obsUntil)}, poi previsto`;
+  return el('div', { class: 'dry-now' }, el('i'), `${at}: `, el('b', {}, what), el('span', { class: 'muted' }, ` · ${src}`));
+}
+
 function scoreRing(day, size = 48) {
   const score = day.score;
   const r = 15.9, c = 2 * Math.PI * r, v = Core.verdict(day);
@@ -326,7 +353,7 @@ function renderDays({ days, best }) {
         el('div', { class: `verdict t-${v.key}` }, day.lateToday ? (day.start > day.winStart ? `Troppo tardi per stendere alle ${fmtH(day.start)}` : 'Troppo tardi per oggi') : v.label),
         day.lateToday ? null : whyLine(day, v),
         day.lateToday ? null : hintLine(day, v)),
-      day.lateToday ? null : scoreRing(day, 48)));
+      day.lateToday ? null : day.d === 0 ? doubleRing(day, dryNowOf(day)) : scoreRing(day, 48)));
     if (day.d === 0) card.append(todayTrack(day));
     if (day.d === 1 && day.score != null && !eveningActive({ days, best })) {
       card.append(el('button', { type: 'button', class: 'ev-btn', onclick: () => {

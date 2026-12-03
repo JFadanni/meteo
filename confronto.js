@@ -72,20 +72,19 @@ async function load({ force = false } = {}) {
   const detP = Core.parseDeterministic(ok(det));
   const common = { obs: obs?.map || new Map(), det: detP, sun: ok(sun), lat: view.lat, load: loadType, setup, now };
   const eveP = ok(eve) ? Core.parseDeterministic(ok(eve).json) : null;
-  const cmp = Core.compareToday({ ...common, evening: eveP });
+  // oggi con l'ora di stesa scelta nella pagina principale (o l'inizio della finestra); lo storico sempre con l'inizio
+  const stesa = stesaOggi();
+  const cmp = Core.compareToday({ ...common, evening: eveP, stesa });
+  const cmpBase = stesa != null ? Core.compareToday({ ...common, evening: eveP }) : cmp;
 
   // the forecast for today as it stood at 20:00 yesterday, through the same scoring as the main page
-  let eveDay = null;
-  if (eveP) {
-    const at = Core.localToUTC(ieri, Core.EVENING_HOUR);
-    eveDay = Core.analyse({ det: eveP, sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: view.lat, now: at }).days[1];
-  }
-  const nowDay = Core.analyse({ det: detP, sun: ok(sun), load: loadType, setup, lat: view.lat, now }).days[0];
+  const scoreArgs = { sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: view.lat, stesa, stesaDate: today };
+  const eveDay = eveP ? Core.analyse({ ...scoreArgs, det: eveP, now: Core.localToUTC(ieri, Core.EVENING_HOUR) }).days[1] : null;
 
   // the server's evening check for today (issued yesterday at 20:00): kept in the history of the app's location
   if (ok(ver20) && isAppLocation()) hist.set(today, 'auto20', auto20Record(ok(ver20)));
 
-  saveEsito(today, cmp, obs);
+  saveEsito(today, cmpBase, obs);
   renderDay(DAY_CTX.oggi, cmp, { obs, eve: ok(eve), arpav: ok(arpEve) });
 
   $('#ieri').hidden = !withIeri;
@@ -99,9 +98,19 @@ async function load({ force = false } = {}) {
     saveEsito(ieri, cmpY, obs);
     renderDay(DAY_CTX.ieri, cmpY, { obs, eve: ok(eveY), arpav: ok(arpEveY), missing });
   }
-  renderEvolution(today, eveDay, ok(eve), ok(arpEve), nowDay, ok(ver20));
+  const evo = { eveDay, arpEve: ok(arpEve), cmp, observed: Core.observedDay(cmp), station: obs?.pick?.main?.nome, stesa };
+  renderEvolution(evo);
   renderHistory();
+  // la sera (osservazioni su tutta la finestra): anche la previsione delle 9 di stamattina, con le corse di quell'ora
+  if (evo.observed) {
+    try {
+      const m = await fetchRunsAt(view, Core.localToUTC(today, MORNING_HOUR), today);
+      evo.morning = Core.analyse({ ...scoreArgs, det: Core.parseDeterministic(m.json), now: Core.localToUTC(today, MORNING_HOUR) }).days[0];
+    } catch { evo.morning = null; evo.morningError = true; }
+    renderEvolution(evo);
+  }
 }
+const MORNING_HOUR = 9;   // la previsione "del mattino": le corse disponibili alle 9, come la fascia 9 dell'archivio
 
 // Outcome of a day, for the local history (and the calibration): observed drying and model errors. The history belongs
 // to the app's own location. A longer observation of the day replaces a shorter one, never the opposite: in the
@@ -325,41 +334,35 @@ function dataTable(c, ctx) {
 }
 
 // ---------------- how the forecast for today evolved ----------------
-function renderEvolution(today, eveDay, eve, arpEve, nowDay, ver20) {
+// Solo: la previsione delle 20 di ieri; la sera anche quella delle 9 di stamattina e com'è andata davvero (dati
+// osservati), tutte col bucato steso alla stessa ora (inizio della finestra, o l'ora scelta nella pagina principale).
+function renderEvolution({ eveDay, arpEve, cmp, observed, morning, morningError, station, stesa }) {
   const box = $('#evolution'); box.hidden = false;
-  const h = hist.day(today);
+  const start = cmp.window.start, end = cmp.window.end;
   const rows = [];
-  if (eveDay) {
-    const v = Core.verdict(eveDay);
-    rows.push({ when: 'Ieri alle 20', src: `modelli di quell’ora${arpEve ? ' + bollettino ARPAV delle 16' : ''}`, score: eveDay.score, P: eveDay.P, dryAt: eveDay.dryAt, dryFrac: eveDay.dryFrac, label: v.label });
+  const fc = (when, src, d) => d?.score != null && rows.push({ when, src, score: d.score, P: d.P, dryAt: d.dryAt, dryFrac: d.dryFrac,
+    detail: `pioggia ${pct(d.P)} · ${d.dryAt != null ? `asciutto alle ${fmtH(d.dryAt)}` : `asciutto al ${Math.round(d.dryFrac * 100)}% alle ${fmtH(end)}`}` });
+  const arpTxt = arpEve ? ' + bollettino ARPAV delle 16 di ieri' : '';
+  fc('Ieri alle 20', `previsione: modelli di quell’ora${arpTxt}`, eveDay);
+  if (observed) {
+    fc('Stamattina alle 9', `previsione: modelli di quell’ora${arpTxt}`, morning);
+    rows.push({ when: 'Com’è andata', src: `calcolato coi dati osservati${station ? ` a ${station}` : ''}`, score: observed.score, P: observed.P,
+      dryAt: observed.dryAt, dryFrac: observed.dryFrac,
+      detail: `pioggia ${fmt(observed.rain, 1)} mm · ${observed.dryAt != null ? `asciutto alle ${fmtH(observed.dryAt)}` : `asciutto al ${Math.round(observed.dryFrac * 100)}% alle ${fmtH(end)}`}` });
   }
-  const checks = [];
-  // the server's check, downloaded now (any locality) or, failing that, as kept in the history
-  const srv = ver20 ? auto20Record(ver20) : h?.auto20;
-  if (srv) checks.push({ ...srv, src: 'verifica automatica delle 20 (server)' });
-  for (const c of h?.serali || (h?.serale ? [h.serale] : [])) {
-    checks.push({ ...c, src: Core.nowHourFloat(new Date(c.at)) >= Core.EVENING_HOUR ? 'tua verifica serale' : 'tua verifica provvisoria (prima delle 20)' });
-  }
-  checks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  for (const c of checks) {
-    rows.push({ when: `Ieri alle ${hhmm(c.at)}`, src: `${c.src} · affidabilità ${c.rel}${c.pSame != null ? `, regge in ${Math.round(c.pSame * 100)} scenari su 100` : ''}`,
-      score: c.score, P: c.P ?? null, dryFrac: c.dryFrac ?? null, dryAt: null });
-  }
-  // aperture di oggi salvate prima della v14: la finestra partiva dall'ora di apertura (senza `start`)
-  const fromOpening = s => s.d === 0 && s.start == null;
-  for (const s of h?.snaps || []) {
-    const sameDay = Core.todayYMD(new Date(s.at)) === today;
-    rows.push({ when: `${sameDay ? 'Oggi' : 'Ieri'} alle ${hhmm(s.at)}`, src: fromOpening(s) ? 'app aperta (finestra dall’ora di apertura)' : 'app aperta', score: s.score, P: s.P, dryAt: s.dryAt, dryFrac: s.dryFrac });
-  }
-  if (nowDay?.score != null) rows.push({ when: 'Adesso', src: `ultime corse, solo modelli, stesa alle ${fmtH(nowDay.start)}`, score: nowDay.score, P: nowDay.P, dryAt: nowDay.dryAt, dryFrac: nowDay.dryFrac });
-  box.replaceChildren(el('h2', {}, 'Come è cambiata la previsione per oggi'));
-  if (!rows.length) { box.append(el('p', { class: 'muted' }, 'Ancora nessuna previsione registrata per oggi.')); return; }
+  box.replaceChildren(el('h2', {}, 'Come è cambiata la previsione per oggi'),
+    el('p', { class: 'muted small' }, `Bucato steso alle ${fmtH(start)} e ritirato alle ${fmtH(end)} (${stesa != null ? 'ora di stesa scelta nella pagina principale' : 'inizio della finestra'}).`));
+  if (!rows.length) { box.append(el('p', { class: 'muted' }, 'Previsione delle 20 di ieri non disponibile.')); return; }
   box.append(el('ol', { class: 'evo' }, rows.map(r => el('li', {},
     el('span', { class: 'evo-score', style: `--c: var(--c-${Core.verdict({ score: r.score, dryFrac: r.dryFrac ?? 1, P: r.P ?? 0, limit: 'slow' }).key})` }, r.score ?? '–'),
-    el('div', {}, el('b', {}, r.when), el('span', { class: 'muted small' }, ` · ${r.src}`),
-      el('div', { class: 'small' }, `pioggia ${pct(r.P)} · ${r.dryAt != null ? `asciutto alle ${fmtH(r.dryAt)}` : r.dryFrac != null ? `asciutto al ${Math.round(r.dryFrac * 100)}%` : ''}`))))));
-  box.append(el('p', { class: 'muted small' }, `Tutte le righe considerano il bucato steso all’inizio della finestra (alle ${fmtH(nowDay?.start ?? eveDay?.start)}), anche quelle di oggi: il punteggio cambia solo se cambia il tempo previsto.` +
-    ((h?.snaps || []).some(fromOpening) ? ' Le aperture segnate “finestra dall’ora di apertura” sono di una versione precedente dell’app, che calcolava oggi dall’ora in cui la aprivi: hanno punteggi più bassi anche se il tempo non è cambiato.' : '')));
+    el('div', {}, el('b', {}, r.when), el('span', { class: 'muted small' }, ` · ${r.src}`), el('div', { class: 'small' }, r.detail))))));
+  if (!observed) {
+    box.append(el('p', { class: 'muted small' }, `Stasera, quando i dati delle stazioni copriranno tutta la finestra (fino alle ${fmtH(end)}), qui compariranno anche la previsione delle 9 di stamattina e com’è andata davvero.`));
+  } else if (morning === undefined) {
+    box.append(el('p', { class: 'muted small' }, 'Carico la previsione delle 9 di stamattina…'));
+  } else if (morningError || !morning) {
+    box.append(el('p', { class: 'muted small' }, 'Previsione delle 9 di stamattina non disponibile.'));
+  }
 }
 
 // ---------------- evening checks vs what happened ----------------

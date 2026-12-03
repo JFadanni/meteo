@@ -2,7 +2,7 @@
   --bg: #f4f6fa; --card: #ffffff; --fg: #15202b; --muted: #5b6876; --line: #e2e7ee;
   --accent: #2563eb; --ring-bg: #e5e9f0;
   --c-great: #16a34a; --c-good: #65a30d; --c-iffy: #d97706; --c-bad: #dc2626; --c-na: #94a3b8;
-  --rain: #2563eb; --dry: #f59e0b;
+  --rain: #2563eb; --dry: #f59e0b; --dried: #7c3aed;   /* dried: quanto è asciutto adesso (cerchio interno di oggi) */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -10,7 +10,7 @@
     --bg: #0e141b; --card: #17202a; --fg: #e6edf3; --muted: #93a1b0; --line: #26313d;
     --accent: #60a5fa; --ring-bg: #2a3542;
     --c-great: #22c55e; --c-good: #a3e635; --c-iffy: #fbbf24; --c-bad: #f87171;
-    --rain: #60a5fa; --dry: #fbbf24;
+    --rain: #60a5fa; --dry: #fbbf24; --dried: #a78bfa;
     color-scheme: dark;
   }
 }
@@ -227,6 +227,8 @@ table.models { width: 100%; border-collapse: collapse; font-size: 13px; margin-t
 .stesa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); }
 .stesa select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; max-width: 100%; }
 .track-eve.late b { color: var(--fg); font-weight: 600; }
+.dry-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.dry-now i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; align-self: center; background: var(--dried); }
 
 /* ---------- evening check ---------- */
 .evening { margin-top: 12px; background: var(--card); border-radius: 16px; padding: 14px 16px; border: 1px solid var(--line); border-left: 5px solid var(--c-na); }
