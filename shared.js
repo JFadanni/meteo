@@ -1,4 +1,4 @@
-// shared.js — state, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, formatting. Used by every page.
+// shared.js — state, fetching (ARPAV, Open-Meteo, station data), the ARPAV text bulletin, formatting. Used by every page.
 'use strict';
 
 const ARPAV_XML = 'https://www.arpa.veneto.it/risorse/data-bollettini/meteo/bollettini/it/xml/';
@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v15';
+const VERSIONE = 'v16';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -68,8 +68,13 @@ async function getJSON(url, cached = false) {
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return r.json();
 }
-async function getXML(url, cached = false) {
-  const r = await fetch(url, { cache: cached ? 'default' : 'no-store' });
+async function getText(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.text();
+}
+async function getXML(url) {
+  const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   const doc = new DOMParser().parseFromString(await r.text(), 'text/xml');
   if (doc.querySelector('parsererror')) throw new Error('ARPAV XML parse error');
@@ -133,48 +138,16 @@ function splitSections(html) {
   return { sections: out, previsore, attendibilita };
 }
 
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-function italianDateToYMD(s) {
-  const m = /(\d{1,2})\s+([a-zà]+)/i.exec(s || ''); if (!m) return null;
-  const mon = MESI.indexOf(m[2].toLowerCase()); if (mon < 0) return null;
-  const today = Core.todayYMD(); let y = Number(today.slice(0, 4));
-  if (mon === 0 && today.slice(5, 7) === '12') y++;            // bulletin crossing new year
-  return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-}
-
 // base: the live ARPAV folder, or an archived copy in the `dati` branch (the evening bulletin: issued at 13:00, updated at 16:00).
+// The meteogram and the reliability are read by Core.parseArpav (the same parser as the server's evening check).
 async function fetchArpav(zoneId, base = ARPAV_XML) {
-  const xml = base === ARPAV_XML ? getXML : f => getDati(f, 'xml');
-  const [widget, utenti, bot] = await Promise.allSettled([xml(base + 'bollettino_widget.xml'),
-    base === ARPAV_XML ? getXML(base + 'bollettino_utenti.xml') : Promise.reject(new Error('non archiviato')), xml(base + 'bollettino_bot.xml')]);
+  const live = base === ARPAV_XML;
+  const fetchText = f => (live ? getText(base + f) : getDati(base + f, 'text'));
+  const [widget, utenti, bot] = await Promise.allSettled([fetchText('bollettino_widget.xml'),
+    live ? getXML(base + 'bollettino_utenti.xml') : Promise.reject(new Error('non archiviato')), fetchText('bollettino_bot.xml')]);
   if (widget.status !== 'fulfilled') throw widget.reason;
-  const w = widget.value;
-  const bul = w.querySelector('bulletin');
-  const mg = w.querySelector(`meteogram[zoneid="${zoneId}"]`);
-  const days = mg ? [...mg.querySelectorAll('day')].map(d => {
-    const t = [...d.querySelectorAll('temp')].find(x => !x.getAttribute('meters')) || d.querySelector('temp');
-    const sky = d.querySelector('sky'), rain = d.querySelector('rain');
-    return {
-      date: d.getAttribute('date'), time: d.getAttribute('time'),
-      tmin: t?.getAttribute('min') || '', tmax: t?.getAttribute('max') || '',
-      tLabel: t?.getAttribute('meters') ? `${t.getAttribute('meters')} m` : '',
-      img: sky?.getAttribute('img') || '', sky: sky?.textContent.trim() || '',
-      rainPerc: parseInt(rain?.getAttribute('perc') || '0', 10) || 0, rain: rain?.textContent.trim() || '',
-    };
-  }) : [];
-
-  // forecaster's reliability ("attendibilità") for each slot of this zone
-  if (bot.status === 'fulfilled') {
-    const mz = bot.value.querySelector(`meteogramma[zoneid="${zoneId}"]`);
-    for (const sc of mz ? mz.querySelectorAll('scadenza') : []) {
-      const lab = sc.getAttribute('data') || '';
-      const date = italianDateToYMD(lab);
-      const time = /notte|mattin/i.test(lab) ? 'am' : /pomerig|sera/i.test(lab) ? 'pm' : 'all';
-      const att = sc.querySelector('ATTENDIBILITA')?.textContent.trim();
-      const e = days.find(x => x.date === date && x.time === time);
-      if (e && att) e.att = att;
-    }
-  }
+  if (!/<bulletin\b/.test(widget.value)) throw new Error('bollettino ARPAV non valido');
+  const a = Core.parseArpav(widget.value, bot.status === 'fulfilled' ? bot.value : null, zoneId);
 
   let text = null;
   if (utenti.status === 'fulfilled') {
@@ -190,7 +163,7 @@ async function fetchArpav(zoneId, base = ARPAV_XML) {
         fenomeni: plain(b.querySelector('fenomeniparticolari')?.textContent),
         days: [...b.querySelectorAll('giorno')].map(g => ({
           data: g.getAttribute('data'),
-          date: italianDateToYMD(g.getAttribute('data')),
+          date: Core.italianDateToYMD(g.getAttribute('data'), a.date),
           maps: [...g.querySelectorAll('img')].map(i => ({ src: i.getAttribute('src'), caption: i.getAttribute('caption') || '' }))
             .filter(m => /^https:\/\//.test(m.src)),
           ...splitSections(g.querySelector('text')?.textContent),
@@ -198,17 +171,19 @@ async function fetchArpav(zoneId, base = ARPAV_XML) {
       };
     }
   }
-  return {
-    issued: bul ? `${bul.getAttribute('date')} ${bul.getAttribute('time')}` : '',
-    updated: w.querySelector('data_aggiornamento')?.getAttribute('date') || '',
-    zoneName: mg?.getAttribute('name') || '', days, text,
-  };
+  return { issued: a.issued, updated: a.updated, zoneName: a.zoneName, days: a.days, text };
 }
 
 
 // ---------------- formatting ----------------
+const hhmm = iso => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: Core.TZ });
+function setStatus(msg, warn = false) {
+  const s = $('#status'); s.textContent = msg; s.hidden = !msg; s.classList.toggle('warn', warn);
+}
 const fmtH = h => { if (h == null) return '–'; const H = Math.floor(h), M = Math.round((h - H) * 60 / 15) * 15; return `${String(H + (M === 60 ? 1 : 0)).padStart(2, '0')}:${String(M % 60).padStart(2, '0')}`; };
 const pct = p => (p == null ? '–' : `${Math.round(p * 100)}%`);
+// A number in Italian: comma, real minus sign, nd decimals, unit u; '–' when missing.
+const fmt = (x, nd = 0, u = '') => (x == null || !Number.isFinite(x) ? '–' : `${x.toFixed(nd).replace('.', ',').replace(/^-/, '−')}${u}`);
 const dayName = (ymd, d) => {
   if (d === 0) return 'Oggi';
   if (d === 1) return 'Domani';
@@ -263,6 +238,7 @@ let datiBase = null;
 let datiApiToken = null;
 function parseDati(text, kind) {
   if (kind === 'json') return JSON.parse(text);
+  if (kind === 'text') return text;
   const doc = new DOMParser().parseFromString(text, 'text/xml');
   if (doc.querySelector('parsererror')) throw new Error('XML non valido');
   return doc;
@@ -283,9 +259,8 @@ async function getDati(path, kind = 'json') {
   }
   throw err;
 }
-const datiUrl = path => (datiBase || DATI_BASES[0]) + path;
-// Station data exist only for the localities archived by tools/archivia.py (at most 5, with their stations chosen by
-// the same rule as Core.pickStations). A location within 10 km of one of them uses its stations.
+// Station data exist only for the localities archived by tools/archivia.py (at most 5, with their stations chosen
+// there). A location within 10 km of one of them uses its stations.
 const ARCHIVE_RADIUS_KM = 10;
 function nearestArchived(locs, lat, lon) {
   return (locs || []).map(l => ({ l, d: Core.stationDistance(l, lat, lon, null).dKm }))
@@ -298,7 +273,9 @@ async function fetchObs({ lat, lon }) {
   if (!near?.stazioni?.main) return { updated: list.aggiornato, localita: locs, archived: null, pick: null, map: null };
   const byId = Object.fromEntries(list.stazioni.map(s => [s.id, s]));
   const ids = [...new Set(Object.values(near.stazioni))].filter(id => byId[id]);
-  const files = Object.fromEntries(await Promise.all(ids.map(async id => [id, await getDati(`obs/${id}.json`)])));
+  // one file missing (e.g. a sun station not yet copied) must not throw away the others: only the main one is needed
+  const got = await Promise.allSettled(ids.map(id => getDati(`obs/${id}.json`)));
+  const files = Object.fromEntries(ids.map((id, i) => [id, got[i].status === 'fulfilled' ? got[i].value : null]));
   const full = id => (id != null && files[id] ? { ...byId[id], ...files[id] } : null);
   const st = { main: full(near.stazioni.main), sun: full(near.stazioni.sun), wind: full(near.stazioni.wind) };
   if (!st.main) return { updated: list.aggiornato, localita: locs, archived: near, pick: null, map: null };

@@ -163,7 +163,9 @@ jobs:
           if grep -qE ' 20$' .eseguito; then
             node --version
             ROOT=dati; if [ "$PRIVATO" = "true" ]; then ROOT=privato; fi
-            node tools/verifica_serale.js --archivio "$ROOT" --pubblico dati
+            # il giorno verificato è il domani della fascia eseguita (non dell'orologio: un avvio delle 23:59 può finire dopo mezzanotte)
+            GIORNO=$(date -d "$(cut -d' ' -f1 .eseguito) +1 day" +%F)
+            node tools/verifica_serale.js --archivio "$ROOT" --pubblico dati --giorno "$GIORNO"
           else
             echo "Non è la fascia delle 20: niente verifica serale."
           fi

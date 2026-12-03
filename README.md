@@ -147,14 +147,14 @@ A day's folder therefore holds everything needed to compare forecast and outcome
 ## Files
 | File | Purpose |
 |---|---|
-| `core.js` | All meteorology and scoring: sources and weights, drying physics, blending, comparison with observations, evening check (pure functions, no DOM) |
+| `core.js` | All meteorology and scoring: sources and weights, drying window, drying physics, blending, score (`scoreOf`), comparison with observations, evening check, ARPAV bulletin parsing used by both the app and the server (pure functions, no DOM) |
 | `test/core.test.js` | Drying-physics tests: `node test/core.test.js` |
 | `test/verifica.test.js` | Comparison and evening-check tests: `node test/verifica.test.js` |
-| `test/verifica_serale.test.js` | Server evening-check helpers (ARPAV XML parsing): `node test/verifica_serale.test.js` |
+| `test/verifica_serale.test.js` | ARPAV bulletin parsing (`Core.parseArpav`, also across the new year): `node test/verifica_serale.test.js` |
 | `aggiorna.js` | On-demand update of the observations: when to ask, `workflow_dispatch` and following the run (no DOM) |
 | `test/aggiorna.test.js` | 2-hour rule, dispatch and errors with a fake GitHub API: `node test/aggiorna.test.js` |
 | `test/versione.test.js` | Same version in `sw.js` and `shared.js`, every page script in the service-worker shell: `node test/versione.test.js` |
-| `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), ARPAV XML parsing, local history, formatting |
+| `shared.js` | State, fetching (ARPAV, Open-Meteo, station data), the forecaster's text bulletin, local history, formatting, hang time of today |
 | `app.js` | Main page UI and the evening check card |
 | `confronto.html`, `confronto.js` | Forecast vs observed page |
 | `tools/archivia.py`, `tools/verifica_serale.js`, `tools/localita.json`, `.github/workflows/dati.yml` | Station data and forecast archive (branch `dati`) |

@@ -141,6 +141,13 @@ const Core = (() => {
     // > ~70 km from any centroid → outside Veneto, ARPAV not meaningful
     return { zone: best, distKm: Math.sqrt(bd) * 111 };
   }
+  // ARPAV zone of a place ({ lat, lon, zoneId? }): the one chosen by hand, else the nearest; farther than 70 km from
+  // every zone the place is outside Veneto and gets no ARPAV bulletin.
+  function arpavZone({ lat, lon, zoneId = null }) {
+    const nz = nearestZone(lat, lon);
+    const manual = zoneId ? ZONES.find(z => z.id === zoneId) : null;
+    return { zone: manual || nz.zone, inVeneto: !!manual || nz.distKm < 70, distKm: nz.distKm };
+  }
 
   // ---- dates in Europe/Rome ----
   const ymdFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -356,6 +363,62 @@ const Core = (() => {
     return { idx, models };
   }
 
+  // ---- ARPAV bulletin XML ----
+  // One parser for the browser and for Node (tools/verifica_serale.js, where there is no DOMParser): regular
+  // expressions on the text of bollettino_widget.xml (days of a zone: sky, rain, temperatures) and bollettino_bot.xml
+  // (the forecaster's reliability for each slot).
+  const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  const xmlDecode = s => String(s ?? '').replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+  const xmlAttr = (attrs, name) => { const m = new RegExp(`\\b${name}="([^"]*)"`).exec(attrs || ''); return m ? xmlDecode(m[1]) : null; };
+  // "ven  4 dicembre notte/mattina" → 'YYYY-MM-DD'. The year comes from refYMD, the bulletin's own date: a bulletin
+  // of late December can speak of January (next year), and one of early January of December (previous year).
+  function italianDateToYMD(s, refYMD) {
+    const m = /(\d{1,2})\s+([a-zà]+)/i.exec(s || ''); if (!m) return null;
+    const mon = MESI.indexOf(m[2].toLowerCase()); if (mon < 0) return null;
+    const refMon = Number(refYMD.slice(5, 7));
+    let y = Number(refYMD.slice(0, 4));
+    if (mon === 0 && refMon === 12) y++;
+    if (mon === 11 && refMon === 1) y--;
+    return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+  }
+  // { issued: 'YYYY-MM-DD HH:MM', date: 'YYYY-MM-DD', updated, zoneName, days: [{ date, time ('am'|'pm'|'all'), tmin,
+  // tmax, tLabel, img, sky, rainPerc, rain, att? }] }. today: fallback for the year when the bulletin has no date.
+  function parseArpav(widget, bot, zoneId, today = todayYMD()) {
+    widget = widget || '';
+    const head = /<bulletin\b([^>]*)>/.exec(widget);
+    const date = head ? xmlAttr(head[1], 'date') : null, time = head ? xmlAttr(head[1], 'time') : null;
+    const upd = /<data_aggiornamento\b([^>]*)>/.exec(widget);
+    const mg = new RegExp(`<meteogram\\b([^>]*\\bzoneid="${zoneId}"[^>]*)>([\\s\\S]*?)</meteogram>`).exec(widget);
+    const days = [];
+    for (const d of mg ? mg[2].matchAll(/<day\b([^>]*)>([\s\S]*?)<\/day>/g) : []) {
+      const temps = [...d[2].matchAll(/<temp\b([^>]*?)\/?>/g)].map(t => t[1]);
+      const t = temps.find(a => !xmlAttr(a, 'meters')) ?? temps[0];
+      const sky = /<sky\b([^>]*?)(?:\/>|>([\s\S]*?)<\/sky>)/.exec(d[2]);
+      const rain = /<rain\b([^>]*?)(?:\/>|>([\s\S]*?)<\/rain>)/.exec(d[2]);
+      days.push({
+        date: xmlAttr(d[1], 'date'), time: xmlAttr(d[1], 'time'),
+        tmin: (t && xmlAttr(t, 'min')) || '', tmax: (t && xmlAttr(t, 'max')) || '',
+        tLabel: t && xmlAttr(t, 'meters') ? `${xmlAttr(t, 'meters')} m` : '',
+        img: (sky && xmlAttr(sky[1], 'img')) || '', sky: sky ? xmlDecode(sky[2]) : '',
+        rainPerc: parseInt((rain && xmlAttr(rain[1], 'perc')) || '0', 10) || 0, rain: rain ? xmlDecode(rain[2]) : '',
+      });
+    }
+    const ref = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
+    const mz = new RegExp(`<meteogramma\\b[^>]*\\bzoneid="${zoneId}"[^>]*>([\\s\\S]*?)</meteogramma>`).exec(bot || '');
+    for (const sc of mz ? mz[1].matchAll(/<scadenza\b([^>]*)>([\s\S]*?)<\/scadenza>/g) : []) {
+      const lab = xmlAttr(sc[1], 'data') || '';
+      const when = italianDateToYMD(lab, ref);
+      const slot = /notte|mattin/i.test(lab) ? 'am' : /pomerig|sera/i.test(lab) ? 'pm' : 'all';
+      const att = xmlDecode((/<ATTENDIBILITA\b[^>]*>([\s\S]*?)<\/ATTENDIBILITA>/.exec(sc[2]) || [])[1]);
+      const e = days.find(x => x.date === when && x.time === slot);
+      if (e && att) e.att = att;
+    }
+    return { issued: head ? `${date} ${time}` : '', date: ref, updated: (upd && xmlAttr(upd[1], 'date')) || '',
+      zoneName: (mg && xmlAttr(mg[1], 'name')) || '', days };
+  }
+
   // ---- ARPAV rain probability and reliability for a date ----
   function arpavRainProb(entries) {
     if (!entries || !entries.length) return null;
@@ -375,13 +438,24 @@ const Core = (() => {
     return { w: ARPAV_W[worst] ?? 0.4, att: worst };
   }
 
+  // Drying window of a day: ~1.5 h after sunrise (dew gone) until ~15 min before sunset; stesa = a later hang time
+  // (whole hour), when chosen. Without sunrise/sunset data: 7:30–17:00. The same for the forecast and the observations.
+  function dayWindow(sun, date, stesa = null) {
+    const i = sun ? sun.daily.time.indexOf(date) : -1;
+    const sunrise = i >= 0 ? hourOf(sun.daily.sunrise[i]) : 7.5, sunset = i >= 0 ? hourOf(sun.daily.sunset[i]) : 17;
+    const winStart = Math.round(sunrise + 1.5);
+    return { sunrise, sunset, winStart, start: Number.isInteger(stesa) && stesa > winStart ? stesa : winStart,
+      end: Math.floor(sunset - 0.25), solarNoon: (sunrise + sunset) / 2 };
+  }
+
   // Score of a day, 0–100. dryFrac², not ^0.8: laundry that is only half dry at sunset (grey, humid days) still needs a
   // full indoor dry, so the day is close to useless. Used for the forecasts and, with P = 0 or 1, for what was observed.
-  function scoreOf({ dryFrac, P, gust = null, damp = false }) {
+  // round = false: unrounded, for averages (the drift of the evening check).
+  function scoreOf({ dryFrac, P, gust = null, damp = false }, round = true) {
     let s = 100 * dryFrac * dryFrac * Math.pow(1 - P, 1.3);
     if (gust > 60) s *= 0.8;                        // laundry blown off the line
     if (damp) s *= 0.85;                            // fog / low stratus → damp
-    return Math.round(s);
+    return round ? Math.round(s) : s;
   }
 
   // ---------------------------------------------------------------------------
@@ -402,15 +476,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
     for (let d = 0; d < DAYS; d++) {
       const date = addDays(today, d);
-      const sIdx = sun ? sun.daily.time.indexOf(date) : -1;
-      const sunrise = sIdx >= 0 ? hourOf(sun.daily.sunrise[sIdx]) : 7.5;
-      const sunset = sIdx >= 0 ? hourOf(sun.daily.sunset[sIdx]) : 17;
-
-      // Drying window: ~1.5 h after sunrise (dew gone) until ~15 min before sunset. Today as well, unless a later
-      // hang time was chosen (stesa).
-      const winStart = Math.round(sunrise + 1.5);
-      const start = date === stesaDay && Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
-      const end = Math.floor(sunset - 0.25);
+      // drying window: today as well from its start, unless a later hang time was chosen (stesa)
+      const { sunrise, sunset, winStart, start, end, solarNoon } = dayWindow(sun, date, date === stesaDay ? stesa : null);
       const lateToday = end - start < 3;
       const started = d === 0 && nowH >= start + HANG_GRACE_H;
 
@@ -421,7 +488,6 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
       // --- deterministic multimodel ---
       // sun position at mid-interval (radiation is the mean over the hour)
-      const solarNoon = (sunrise + sunset) / 2;
       const sunPos = hours.map(({ H }) => solarPos(date, H + 0.5, lat, solarNoon));
 
       const perModel = [];
@@ -692,19 +758,6 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
     const dz = elev != null && s.z != null ? Math.abs(s.z - elev) : 0;
     return { dKm, eff: Math.hypot(dKm, dz / 10) };
   }
-  // Primary station: nearest with temperature and humidity. Sun and wind may come from another station
-  // within 30 km at a similar height when the primary has no such sensors (e.g. Padova city has none).
-  function pickStations(list, lat, lon, elev, nowMs = Date.now()) {
-    const fresh = s => !s.ultimo || nowMs - Date.parse(s.ultimo) < 36 * 3600e3;   // keys are local; ±2 h is fine here
-    const cands = list.filter(fresh).map(s => ({ ...s, ...stationDistance(s, lat, lon, elev) })).sort((a, b) => a.eff - b.eff);
-    const has = (s, ...v) => v.every(x => s.sens.includes(x));
-    const main = cands.find(s => has(s, 'T', 'RH'));
-    if (!main || main.eff > 40) return null;
-    const near = s => s.eff <= 30;
-    const sun = has(main, 'SW') ? main : cands.find(s => near(s) && has(s, 'SW'));
-    const wind = has(main, 'W') ? main : cands.find(s => near(s) && has(s, 'W'));
-    return { main, sun: sun || null, wind: wind || null };
-  }
   // Wind measured at hW metres → 10 m (log profile, z0 = 0.1 m), m/s → km/h.
   const windTo10m = (w, hW) => (w == null ? null : w * 3.6 * (hW && hW !== 10 ? Math.log(100) / Math.log(hW / 0.1) : 1));
   // {key: {T, RH, P, SW, W (km/h at 10 m), WD}} from the station files (sun/wind possibly from other stations).
@@ -774,10 +827,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
     // drying over today's window, up to the last hour observed, with the same physics as the forecast.
     // Stations measure only global radiation, so all three use GHI alone (no direct/diffuse split) — fair comparison.
-    const sIdx = sun ? sun.daily.time.indexOf(date) : -1;
-    const sunrise = sIdx >= 0 ? hourOf(sun.daily.sunrise[sIdx]) : 7.5, sunset = sIdx >= 0 ? hourOf(sun.daily.sunset[sIdx]) : 17;
-    const winStart = Math.round(sunrise + 1.5), end = Math.floor(sunset - 0.25), solarNoon = (sunrise + sunset) / 2;
-    const start = Number.isInteger(stesa) && stesa > winStart ? stesa : winStart;
+    const { winStart, start, end, solarNoon } = dayWindow(sun, date, stesa);
     const opts = { ...DEFAULT_SETUP, ...setup, load: LOADS[load] ? load : 'misto' };
     const drying = {};
     const sunObs = rows.some(r => r.obs.SW != null), windObs = rows.some(r => r.obs.W != null);
@@ -801,22 +851,23 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
         rainHours: steps.filter(s => s.wet).length, steps };
     }
     // rain and humidity over the observed window, for the observed score
-    const winRows = rows.slice(start, end);
+    const winRows = rows.slice(start, end);                 // rows[H] is the hour [H, H+1)
     const winObs = {
-      rain: winRows.some(r => r.obs.P != null) ? winRows.reduce((a, r) => a + (r.obs.P ?? 0), 0) : null,
+      rain: winRows.length && winRows.every(r => r.obs.P != null) ? winRows.reduce((a, r) => a + r.obs.P, 0) : null,   // only if complete
       rh: avg(winRows.map(r => r.obs.RH).filter(x => x != null)),
     };
     return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, winObs, window: { start, end, winStart }, sunObs, windObs };
   }
 
   // The day as it went, from the station data, scored like a forecast (rain in the window: P = 1, else 0). Only once
-  // the observations cover the whole drying window (in practice, in the evening); null before.
+  // the observations cover the whole drying window (in practice, in the evening); null before. With a gap in the rain
+  // data the drying is still given, but not the rain nor the score (rain, P, score null).
   function observedDay(c) {
     const o = c?.drying?.obs;
-    if (!o || o.until < c.window.end || c.winObs.rain == null) return null;
-    const wet = c.winObs.rain >= RAIN_DAY_MM;
-    return { start: c.window.start, end: c.window.end, dryAt: o.dryAt, dryFrac: o.dryFrac, rain: c.winObs.rain, P: wet ? 1 : 0,
-      rhMean: c.winObs.rh, score: scoreOf({ dryFrac: o.dryFrac, P: wet ? 1 : 0, damp: c.winObs.rh != null && c.winObs.rh > 92 }) };
+    if (!o || o.until < c.window.end) return null;
+    const rain = c.winObs.rain, P = rain == null ? null : rain >= RAIN_DAY_MM ? 1 : 0;
+    return { start: c.window.start, end: c.window.end, dryAt: o.dryAt, dryFrac: o.dryFrac, rain, P, rhMean: c.winObs.rh,
+      score: P == null ? null : scoreOf({ dryFrac: o.dryFrac, P, damp: c.winObs.rh != null && c.winObs.rh > 92 }) };
   }
 
   // How dry the laundry hung at day.start would be at hour t (float, today): the hours already observed at the station
@@ -902,12 +953,12 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       for (const mem of ensFull.members) {
         const sys = ENSEMBLES.find(e => e.id === mem.src); if (!sys) continue;
         const g = (v, i) => (i == null || !mem.s[v] ? null : mem.s[v][i]);
-        const steps = [], rainV = [];
+        const steps = [], rainV = [], rhV = [];
         let ok = true;
         day.hours.forEach(({ H, key }, k) => {
           const i = ensFull.idx.get(key);
           const p = g('precipitation', i); if (p == null) { ok = false; return; }
-          rainV.push(p);
+          rainV.push(p); rhV.push(g('relative_humidity_2m', i));
           const f = fabricFluxes({ T: g('temperature_2m', i), RH: g('relative_humidity_2m', i), wind: g('wind_speed_10m', i),
             windDir: g('wind_direction_10m', i), ghi: g('shortwave_radiation', i), dni: g('direct_normal_irradiance', i),
             dif: g('diffuse_radiation', i), cc: g('cloud_cover', i), el: sunPos[k].el, az: sunPos[k].az }, opts);
@@ -915,12 +966,10 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
           steps.push({ H, E: f.E, rhs: f.rhs });
         });
         if (!ok) continue;
+        // the same score as the day (scoreOf), with this scenario's rain and humidity
         const wet = rainV.reduce((a, b) => a + b, 0) >= RAIN_DAY_MM;
         const { dryFrac } = dryingCurve(steps, opts);
-        let s = wet ? 0 : 100 * dryFrac * dryFrac;
-        if (day.gust > 60) s *= 0.8;
-        if (day.fogArpav) s *= 0.85;
-        (by[sys.id] ||= { sys, list: [] }).list.push(Math.round(s));
+        (by[sys.id] ||= { sys, list: [] }).list.push(scoreOf({ dryFrac, P: wet ? 1 : 0, gust: day.gust, damp: day.fogArpav || avg(rhV) > 92 }));
       }
       let wsum = 0;
       for (const { sys, list } of Object.values(by)) {
@@ -962,7 +1011,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
           });
           if (!ok) continue;
           const df = dryingCurve(steps, opts).dryFrac, wet = rain.reduce((a, b) => a + b, 0) >= RAIN_DAY_MM;
-          ages[n].push({ w: nowM.w, s: wet ? 0 : 100 * df * df });
+          ages[n].push({ w: nowM.w, s: scoreOf({ dryFrac: df, P: wet ? 1 : 0 }, false) });
         }
         // the current run of the same model, through the same GHI-only path
         const steps = day.hours.map(({ H }, k) => {
@@ -971,7 +1020,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
           return f ? { H, E: f.E, rhs: f.rhs } : { H, E: null };
         });
         const df = dryingCurve(steps, opts).dryFrac;
-        ages[0].push({ w: nowM.w, s: nowM.rainSum >= RAIN_DAY_MM ? 0 : 100 * df * df });
+        ages[0].push({ w: nowM.w, s: scoreOf({ dryFrac: df, P: nowM.rainSum >= RAIN_DAY_MM ? 1 : 0 }, false) });
       }
       const mean = a => (a.length ? a.reduce((x, y) => x + y.w * y.s, 0) / a.reduce((x, y) => x + y.w, 0) : null);
       const s0 = mean(ages[0]), s1 = mean(ages[1]), s2 = mean(ages[2]);
@@ -1047,9 +1096,9 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
     LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, HANG_GRACE_H, OBS_VARS,
-    nearestZone, todayYMD, addDays, nowHourFloat, scoreOf, observedDay, dryingNow, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
+    nearestZone, arpavZone, dayWindow, todayYMD, addDays, nowHourFloat, scoreOf, observedDay, dryingNow, parseArpav, italianDateToYMD, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
-    localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, pickStations, windTo10m, obsByHour, detMean,
+    localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, windTo10m, obsByHour, detMean,
     compareToday, eveningCheck, category, YESTERDAY_UNTIL, showYesterday };
 })();
 
