@@ -1,6 +1,6 @@
 // Service worker: cache the app shell so it opens offline; forecasts are always fetched live
 // (the app keeps the last forecast in localStorage as an offline fallback).
-const CACHE = 'bucato-v15';      // = 'bucato-' + VERSIONE in shared.js (test/versione.test.js)
+const CACHE = 'bucato-v16';      // = 'bucato-' + VERSIONE in shared.js (test/versione.test.js)
 const SHELL = ['./', 'index.html', 'confronto.html', 'style.css', 'core.js', 'shared.js', 'app.js', 'confronto.js', 'aggiorna.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -20,6 +20,7 @@ self.addEventListener('fetch', e => {
   // server every time (a 304 when nothing changed): otherwise the browser's HTTP cache (GitHub Pages: max-age=600) could
   // serve old files, even mixed with new ones, for 10 minutes after a deploy.
   e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(r => {
-    const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r;
+    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }   // never cache a 404/5xx
+    return r;
   }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
 });

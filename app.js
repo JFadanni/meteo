@@ -2,51 +2,60 @@
 'use strict';
 
 // ---------------- main flow ----------------
+// Every load has a number: answers that arrive after a newer load started (e.g. the location was changed meanwhile)
+// are dropped, so a slow reply for the old place can't overwrite the new one.
+let loadSeq = 0;
+const isCurrent = seq => seq === loadSeq;
 async function load() {
-  const nz = Core.nearestZone(loc.lat, loc.lon);
-  const zone = loc.zoneId ? Core.ZONES.find(z => z.id === loc.zoneId) : nz.zone;
-  const inVeneto = loc.zoneId || nz.distKm < 70;
+  const seq = ++loadSeq;
+  const place = { ...loc };
+  const { zone, inVeneto } = Core.arpavZone(place);
   renderHeader(zone, inVeneto);
   setStatus('Caricamento previsioni…');
+  obsState = null; ensFull = null; evening.requested = false; evening.error = null;
+  for (const d of Object.keys(verifiche20)) delete verifiche20[d];
 
   const [det, ens, sun, arp, prev] = await Promise.allSettled([
-    fetchDeterministic(loc), fetchEnsemble(loc), fetchSun(loc), inVeneto ? fetchArpav(zone.id) : Promise.reject(new Error('Fuori dal Veneto')), fetchPrevious(loc),
+    fetchDeterministic(place), fetchEnsemble(place), fetchSun(place), inVeneto ? fetchArpav(zone.id) : Promise.reject(new Error('Fuori dal Veneto')), fetchPrevious(place),
   ]);
+  if (!isCurrent(seq)) return;
   const ok = r => (r.status === 'fulfilled' ? r.value : null);
-  if (!ok(det) && !ok(ens)) {
+  // without the deterministic models there is no score: the last complete data saved for this place, if any
+  if (!ok(det)) {
     const cached = store.get(LS_CACHE);
-    if (cached && cached.locName === loc.name) {
+    if (cached && cached.locName === place.name && cached.raw?.det) {
       setStatus(`Offline — dati salvati il ${new Date(cached.at).toLocaleString('it-IT')}`, true);
+      lastLoadAt = cached.at;                             // back in the foreground: they are old, so it reloads
       return render(cached.raw, zone, inVeneto);
     }
     return setStatus('Impossibile caricare le previsioni. Controlla la connessione e riprova.', true);
   }
   const raw = { det: ok(det), ens: ok(ens), sun: ok(sun), arpav: ok(arp), prev: ok(prev) };
-  store.set(LS_CACHE, { at: Date.now(), locName: loc.name, raw });
+  store.set(LS_CACHE, { at: Date.now(), locName: place.name, raw });
   const warn = [];
   if (!raw.arpav && inVeneto) warn.push('bollettino ARPAV non disponibile');
   if (!raw.ens) warn.push('ensemble non disponibile');
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
-  obsState = null; ensFull = null; evening.requested = false; lastLoadAt = Date.now();
+  lastLoadAt = Date.now();
   const base = render(raw, zone, inVeneto);
   hist.snapshot(base);                                  // track how the forecast for today/tomorrow evolves (oggi: stesa all'inizio)
-  loadObs(raw);
-  loadVerifiche();
+  loadObs(seq, place);
+  loadVerifiche(seq, place);
 }
 
 // Server evening checks (20:00): for tomorrow (shown in the evening) and for today (the morning reference).
 const verifiche20 = {};
-async function loadVerifiche() {
+async function loadVerifiche(seq, place) {
   const today = Core.todayYMD();
   await Promise.all([today, Core.addDays(today, 1)].map(async d => {
     try {
-      const v = await fetchVerifica20(d, loc);
-      if (!v) return;
+      const v = await fetchVerifica20(d, place);
+      if (!v || !isCurrent(seq)) return;
       verifiche20[d] = v;
       hist.set(d, 'auto20', auto20Record(v));
     } catch { /* not computed yet, or location not archived */ }
   }));
-  if (lastRender) render(...lastRender);
+  if (isCurrent(seq) && lastRender) render(...lastRender);
 }
 
 // Refresh automatically: at 20:00 (the evening check is redone with the new runs), at 20:20 (the server check is out),
@@ -67,10 +76,10 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------- observations at the nearest ARPAV station ----------------
 let obsState = null;          // { pick, map, compare } once loaded
-async function loadObs(raw) {
+async function loadObs(seq, place) {
   try {
-    const o = await fetchObs(loc);
-    if (!o.pick) return;
+    const o = await fetchObs(place);
+    if (!o.pick || !isCurrent(seq)) return;
     obsState = o;
     if (lastRender) render(...lastRender);
   } catch { /* station data are optional */ }
@@ -105,7 +114,6 @@ function render(raw, zone, inVeneto) {
 // From 17:00 (the 12 UTC runs are out, the sun has set) when tomorrow is the best day, or on request.
 const EVENING_FROM = 17;
 const evening = { requested: false, loading: false, error: null };
-const hhmmIso = iso => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: Core.TZ });
 let ensFull = null;           // parsed full ensemble, fetched once per load
 // From 17:00 when tomorrow is the best day; from 20:00 always (a check made earlier is redone with the new runs).
 const eveningActive = res => res.days[1]?.score != null &&
@@ -120,9 +128,10 @@ function renderEvening(res, prev) {
       el('p', { class: 'muted' }, evening.error ? `Verifica non riuscita: ${evening.error}` : 'Controllo scenari, tendenza delle ultime corse, nebbia e osservazioni di oggi…'));
     if (!evening.loading && !evening.error) {
       evening.loading = true;
-      fetchEnsembleFull(loc).then(j => { ensFull = Core.parseEnsembleFull(j); })
-        .catch(e => { evening.error = e.message; })
-        .finally(() => { evening.loading = false; if (lastRender) render(...lastRender); });
+      const seq = loadSeq;
+      fetchEnsembleFull(loc).then(j => { if (isCurrent(seq)) ensFull = Core.parseEnsembleFull(j); })
+        .catch(e => { if (isCurrent(seq)) evening.error = e.message; })
+        .finally(() => { evening.loading = false; if (isCurrent(seq) && lastRender) render(...lastRender); });
     }
     return;
   }
@@ -154,9 +163,9 @@ function renderEvening(res, prev) {
     el('div', { class: 'ev-head' }, el('span', { 'aria-hidden': 'true' }, head[0] + ' '), head[1]),
     el('p', { class: 'ev-sub' }, head[2]),
     !after20 && isEvening ? el('p', { class: 'ev-note' }, '🕗 Verifica provvisoria: dopo le 20 viene rifatta in automatico con le corse nuove dei modelli.') : null,
-    earlier ? el('p', { class: 'ev-note' }, `🔄 Aggiornata dopo le 20. Alle ${hhmmIso(earlier.at)} era: punteggio ${earlier.score}, affidabilità ${earlier.rel}` +
+    earlier ? el('p', { class: 'ev-note' }, `🔄 Aggiornata dopo le 20. Alle ${hhmm(earlier.at)} era: punteggio ${earlier.score}, affidabilità ${earlier.rel}` +
       (earlier.rel === chk.rel && Core.category(earlier.score) === chk.cat ? ' — confermata.' : ` — ora ${chk.score}, ${chk.rel}.`)) : null,
-    srv ? el('p', { class: 'ev-note' }, `🖥 Verifica automatica delle ${hhmmIso(srv.emessa)}: punteggio ${srv.score}, affidabilità ${srv.rel}` +
+    srv ? el('p', { class: 'ev-note' }, `🖥 Verifica automatica delle ${hhmm(srv.emessa)}: punteggio ${srv.score}, affidabilità ${srv.rel}` +
       (srv.ens ? `, regge in ${Math.round(srv.ens.pSame * 100)} scenari su 100` : '') + (srv.carico !== tomorrow.load ? ` (calcolata per carico ${srv.carico})` : '') + '.') : null,
     el('dl', { class: 'metrics ev-metrics' },
       metric('Affidabilità', chk.rel, `indice ${Math.round(chk.R * 100)}/100`),
@@ -177,9 +186,6 @@ function renderEvening(res, prev) {
 
 // ---------------- rendering ----------------
 
-function setStatus(msg, warn = false) {
-  const s = $('#status'); s.textContent = msg; s.hidden = !msg; s.classList.toggle('warn', warn);
-}
 
 function renderHeader(zone, inVeneto) {
   $('#place').textContent = loc.name;
@@ -207,12 +213,15 @@ function renderHero({ best, days }) {
 
 // Today: what was forecast last evening, what the nearest station measured so far, link to the comparison page.
 // base = today with the laundry hung at the start of the window, like the evening check: same window, fair comparison.
+// Only a check made for the same load as now: the server's uses the load of tools/localita.json, the phone's the one
+// chosen that evening.
 function eveningVsNow(base) {
   const h = hist.day(base.date);
-  const e = h?.auto20 || h?.serale;
+  const sameLoad = c => c && (c.carico ?? c.load ?? base.load) === base.load;
+  const e = [h?.auto20, h?.serale].find(sameLoad);
   if (!e || base.score == null) return null;
   const nowCat = Core.category(base.score), cat = e.cat ?? Core.category(e.score), same = nowCat === cat;
-  const who = h?.auto20 ? `Verifica delle ${hhmmIso(e.at)} di ieri` : `La tua verifica di ieri alle ${hhmmIso(e.at)}`;
+  const who = e === h?.auto20 ? `Verifica delle ${hhmm(e.at)} di ieri` : `La tua verifica di ieri alle ${hhmm(e.at)}`;
   return el('div', { class: `track-eve ${same ? 'same' : 'changed'}` },
     `${who}: ${e.score} (affidabilità ${e.rel}) → ora ${base.score}, stesa alle ${fmtH(base.start)}: `,
     el('b', {}, same ? 'confermato ✓' : nowCat > cat ? 'migliorato' : 'peggiorato'));
@@ -249,12 +258,11 @@ function todayTrack(day) {
     const r = c.rows.find(x => x.key === c.lastObs);
     const o = r.obs, f = r.now;
     const rainToday = c.rain ? c.rain.obs : null;
-    const v = (x, u, nd = 0) => (x == null ? '–' : `${x.toFixed(nd).replace('.', ',')}${u}`);
     box.append(el('div', { class: 'track-obs' },
       el('span', { class: 'src' }, 'OSSERVATO'),
-      el('span', {}, `${st.nome} alle ${c.lastObs.slice(11, 16)}: `, el('b', {}, `${v(o.T, '°', 1)}, UR ${v(o.RH, '%')}`),
-        rainToday != null ? `, pioggia oggi ${v(rainToday, ' mm', 1)}` : '',
-        el('span', { class: 'muted' }, ` · previsto ${v(f.T, '°', 1)}, ${v(f.RH, '%')}`))));
+      el('span', {}, `${st.nome} alle ${c.lastObs.slice(11, 16)}: `, el('b', {}, `${fmt(o.T, 1, '°')}, UR ${fmt(o.RH, 0, '%')}`),
+        rainToday != null ? `, pioggia oggi ${fmt(rainToday, 1, ' mm')}` : '',
+        el('span', { class: 'muted' }, ` · previsto ${fmt(f.T, 1, '°')}, ${fmt(f.RH, 0, '%')}`))));
   }
   box.append(el('a', { class: 'track-link', href: 'confronto.html' }, 'Confronto tra previsioni e meteo osservato →'));
   return box;

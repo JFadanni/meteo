@@ -16,43 +16,7 @@ const path = require('path');
 const zlib = require('zlib');
 const Core = require('../core.js');
 
-// ---------------- ARPAV XML (in Node non c'è DOMParser: bastano poche espressioni regolari) ----------------
-const decode = s => String(s || '').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-function italianDateToYMD(s, refYMD) {
-  const m = /(\d{1,2})\s+([a-zà]+)/i.exec(s || ''); if (!m) return null;
-  const mon = MESI.indexOf(m[2].toLowerCase()); if (mon < 0) return null;
-  let y = Number(refYMD.slice(0, 4));
-  if (mon === 0 && refYMD.slice(5, 7) === '12') y++;          // bollettino a cavallo del capodanno
-  return `${y}-${String(mon + 1).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
-}
-// Stessa struttura di fetchArpav() in shared.js, per la sola zona: giorni con cielo, probabilità di pioggia, attendibilità.
-function parseArpav(widget, bot, zoneId, refYMD) {
-  const days = [];
-  const mg = new RegExp(`<meteogram[^>]*zoneid="${zoneId}"[^>]*>([\\s\\S]*?)</meteogram>`).exec(widget || '');
-  if (mg) {
-    for (const m of mg[1].matchAll(/<day\s+date="([^"]*)"\s+time="([^"]*)"\s*>([\s\S]*?)<\/day>/g)) {
-      const sky = /<sky([^>]*)>([\s\S]*?)<\/sky>/.exec(m[3]);
-      const rain = /<rain([^>]*)>([\s\S]*?)<\/rain>/.exec(m[3]);
-      days.push({
-        date: m[1], time: m[2], sky: sky ? decode(sky[2]) : '', img: sky ? (/img="([^"]*)"/.exec(sky[1]) || [])[1] || '' : '',
-        rainPerc: parseInt((rain && (/perc="([^"]*)"/.exec(rain[1]) || [])[1]) || '0', 10) || 0, rain: rain ? decode(rain[2]) : '',
-      });
-    }
-  }
-  const mz = new RegExp(`<meteogramma[^>]*zoneid="${zoneId}"[^>]*>([\\s\\S]*?)</meteogramma>`).exec(bot || '');
-  if (mz) {
-    for (const m of mz[1].matchAll(/<scadenza\s+data="([^"]*)"[^>]*>([\s\S]*?)<\/scadenza>/g)) {
-      const lab = m[1], date = italianDateToYMD(lab, refYMD);
-      const time = /notte|mattin/i.test(lab) ? 'am' : /pomerig|sera/i.test(lab) ? 'pm' : 'all';
-      const att = decode((/<ATTENDIBILITA[^>]*>([\s\S]*?)<\/ATTENDIBILITA>/.exec(m[2]) || [])[1]);
-      const e = days.find(x => x.date === date && x.time === time);
-      if (e && att) e.att = att;
-    }
-  }
-  return { days };
-}
+// Il bollettino ARPAV si legge con Core.parseArpav, lo stesso parser dell'app (senza DOMParser, che in Node non c'è).
 
 // ---------------- la verifica di una località (pura: nessun accesso ai file) ----------------
 // inp: { loc, giorno, emessa (ISO), det, ens, prev, sun, widget, bot, obsToday, detToday, stazioniMeta }
@@ -61,8 +25,8 @@ function verificaLocalita(inp) {
   const now = new Date(inp.emessa);
   const load = Core.LOADS[loc.carico] ? loc.carico : 'misto';
   const setup = { ...Core.DEFAULT_SETUP, ...(loc.setup || {}) };
-  const zone = Core.nearestZone(loc.lat, loc.lon);
-  const arpav = inp.widget && zone.distKm < 70 ? parseArpav(inp.widget, inp.bot, zone.zone.id, Core.todayYMD(now)) : null;
+  const zone = Core.arpavZone(loc);
+  const arpav = inp.widget && zone.inVeneto ? Core.parseArpav(inp.widget, inp.bot, zone.zone.id, Core.todayYMD(now)) : null;
   const det = inp.det ? Core.parseDeterministic(inp.det) : null;
   const ens = inp.ens ? Core.parseEnsemble(inp.ens) : null;
   const prev = inp.prev ? Core.parsePrevious(inp.prev) : null;
@@ -160,5 +124,5 @@ function main(argv) {
   return out.length ? 0 : 1;
 }
 
-module.exports = { parseArpav, italianDateToYMD, verificaLocalita, main };
+module.exports = { verificaLocalita, main };
 if (typeof require !== 'undefined' && require.main === module) process.exit(main(process.argv.slice(2)));

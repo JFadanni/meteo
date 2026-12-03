@@ -77,17 +77,11 @@ const merged = Core.mergeRuns([single('icon_d2'), { id: 'ecmwf_ifs', json: { hou
 check('mergeRuns: union of times', merged.hourly.time.length === 40 && merged.hourly.time[0] === keys[0]);
 check('mergeRuns: values aligned by time', merged.hourly.temperature_2m_icon_d2[10] === 1 && merged.hourly.temperature_2m_icon_d2[9] === null && merged.hourly.temperature_2m_ecmwf_ifs[19] === 2);
 
-// ---- stations ----
-const stations = [
-  { id: 234, nome: 'Padova', lat: 45.3972, lon: 11.8455, z: 11, sens: ['P', 'RH', 'T'] },
-  { id: 111, nome: 'Legnaro', lat: 45.3470, lon: 11.9495, z: 7, sens: ['P', 'RH', 'SW', 'T', 'W', 'WD'] },
-  { id: 201, nome: 'Monte Grande', lat: 45.3556, lon: 11.6894, z: 465, sens: ['P', 'RH', 'SW', 'T', 'W', 'WD'] },
-];
-const pick = Core.pickStations(stations, 45.4064, 11.8768, 15);
-check('nearest station with T and RH is the main one', pick.main.id === 234);
-check('sun and wind from the nearest station that measures them', pick.sun.id === 111 && pick.wind.id === 111);
-const hill = Core.pickStations(stations, 45.36, 11.70, 20);
-check('a hill station 450 m higher loses to a plain one further away', hill.main.id === 234, `main ${hill.main.nome}`);
+// ---- stations (chosen by tools/archivia.py; the app uses the distance with the height rule) ----
+const dPlain = Core.stationDistance({ lat: 45.3972, lon: 11.8455, z: 11 }, 45.36, 11.70, 20);
+const dHill = Core.stationDistance({ lat: 45.3556, lon: 11.6894, z: 465 }, 45.36, 11.70, 20);
+check('a hill station 450 m higher counts as farther than a plain one (10 m = 1 km)', dHill.dKm < dPlain.dKm && dHill.eff > dPlain.eff,
+  `collina ${dHill.dKm.toFixed(1)} km → ${dHill.eff.toFixed(1)}, pianura ${dPlain.dKm.toFixed(1)} km → ${dPlain.eff.toFixed(1)}`);
 check('wind at 5 m → 10 m: ×1.18, and m/s → km/h', Math.abs(Core.windTo10m(1, 5) - 3.6 * 1.177) < 0.02);
 
 // ---- compareToday: observations 1 °C colder and 10 % more humid than forecast ----
@@ -118,6 +112,9 @@ const odWet = Core.observedDay(Core.compareToday({ ...sera, obs: obsUpTo(20, '12
 check('pioggia osservata nella finestra (0,6 mm) → punteggio 0', odWet.P === 1 && odWet.score === 0 && Math.abs(odWet.rain - 0.6) < 1e-9);
 const odDry = Core.observedDay(Core.compareToday({ ...sera, obs: obsUpTo(20, '07') }));
 check('pioggia prima della finestra: non conta', odDry.P === 0 && odDry.rain === 0);
+const obsGap = obsUpTo(20); obsGap.get('2026-11-30T13:00').P = undefined; delete obsGap.get('2026-11-30T13:00').P;
+const odGap = Core.observedDay(Core.compareToday({ ...sera, obs: obsGap }));
+check('un’ora senza pioggia nella finestra: asciugatura sì, pioggia e punteggio no', odGap && odGap.dryFrac === od.dryFrac && odGap.rain === null && odGap.P === null && odGap.score === null);
 const cmp11 = Core.compareToday({ ...sera, obs: obsUpTo(20), stesa: 11 });
 check('confronto con stesa alle 11: finestra 11–16, asciugatura dalle 11', cmp11.window.start === 11 && cmp11.window.winStart === 9 && cmp11.drying.obs.steps[0].H === 11 &&
   Core.observedDay(cmp11).dryFrac <= od.dryFrac + 1e-9);
@@ -164,6 +161,10 @@ check('parseEnsembleFull: 20 members with all variables', parsedAgree.members.le
 const setup = { site: 'aperto', spacing: 'normale' };
 const agree = Core.eveningCheck({ day: tomorrow, ensFull: parsedAgree, setup, lat });
 check('all scenarios agree → reliability alta', agree.rel === 'alta', `R ${agree.R.toFixed(2)}, pSame ${agree.ens.pSame.toFixed(2)}, ${agree.reasons.map(r => r.k).join(',')}`);
+const humidEns = ensJson(20, 0);
+for (const k of Object.keys(humidEns.hourly)) if (k.startsWith('relative_humidity_2m')) humidEns.hourly[k] = humidEns.hourly[k].map(() => 95);
+const humid = Core.eveningCheck({ day: tomorrow, ensFull: Core.parseEnsembleFull(humidEns), setup, lat });
+check('scenari con aria umida (UR 95%): penalità come per il punteggio del giorno (scoreOf)', humid.ens.q90 <= 85, `q50 ${humid.ens.q50}, q90 ${humid.ens.q90}`);
 const split = Core.eveningCheck({ day: tomorrow, ensFull: Core.parseEnsembleFull(ensJson(20, 0.5)), setup, lat });
 check('half the scenarios rain → reliability bassa', split.rel === 'bassa', `R ${split.R.toFixed(2)}, pSame ${split.ens.pSame.toFixed(2)}`);
 check('…and the reason says so', split.reasons[0].k === 'ens');
