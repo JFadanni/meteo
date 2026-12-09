@@ -304,3 +304,54 @@ button.place-chip { padding: 6px 12px; cursor: pointer; }
 .place-sync { margin-top: 8px; }
 .cfg { font-size: 12px; background: var(--bg); padding: 8px; border-radius: 8px; overflow-x: auto; }
 .ev-note { font-size: 13px; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); }
+
+/* ---------- obstacles around the rack (orizzonte.html) ---------- */
+.hz-steps { padding-left: 20px; display: grid; gap: 6px; }
+.hz-privacy { background: var(--bg); border-left: 4px solid var(--c-great); border-radius: 8px; padding: 10px 12px; font-size: 13px; margin: 12px 0; }
+.hz-page .primary { cursor: pointer; }
+.hz-chart-wrap { margin: 10px 0 4px; }
+.hz-chart { display: block; width: 100%; touch-action: pan-y; }
+.hz-chart.editing { touch-action: none; cursor: crosshair; outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
+.hz-legend2 { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.hz-legend2 i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.lg-obst { background: #334155; } .lg-tree { background: rgba(51, 65, 85, .45); }
+@media (prefers-color-scheme: dark) { .lg-obst { background: #020617; } .lg-tree { background: rgba(2, 6, 23, .5); } }
+.lg-unk { background: repeating-linear-gradient(135deg, rgba(100,116,139,.45) 0 2px, rgba(100,116,139,.12) 2px 6px); }
+.lg-sun { background: #eab308; height: 4px !important; vertical-align: 2px !important; }
+.lg-sun2 { background: repeating-linear-gradient(90deg, #ea580c 0 4px, transparent 4px 8px); height: 2px !important; vertical-align: 3px !important; }
+.hz-summary { margin-top: 8px; }
+.hz-summary p { margin: 6px 0; }
+.hz-table { border-collapse: collapse; font-size: 13px; width: 100%; }
+.hz-table th, .hz-table td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hz-table th:first-child, .hz-table td:first-child { text-align: left; }
+.hz-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 6px; }
+.hz-sec { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.hz-sec[disabled] { opacity: .45; cursor: default; }
+.hz-link { text-decoration: none; display: inline-block; }
+.hz-toggle { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.hz-toggle input { width: 20px; height: 20px; }
+.linkish.danger { color: var(--c-bad); }
+
+/* the scanner: full screen, dark, camera view with lines drawn over it */
+body.hz-scanning { overflow: hidden; }
+.hz-scan { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px calc(env(safe-area-inset-bottom, 0px) + 10px); gap: 8px; }
+.hz-top { display: grid; gap: 4px; }
+.hz-cov { width: 100%; height: 26px; border-radius: 6px; display: block; }
+.hz-legend { display: flex; gap: 14px; font-size: 12px; color: #cbd5e1; }
+.hz-legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.lg-sec { background: rgba(250, 204, 21, .7); } .lg-cov { background: #22c55e; }
+.hz-view { position: relative; flex: 1; min-height: 0; }
+.hz-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hz-overlay { position: absolute; pointer-events: none; }
+.hz-hint { min-height: 2.9em; font-size: 15px; font-weight: 600; text-align: center; line-height: 1.35; }
+.hz-btns { display: flex; gap: 10px; }
+.hz-btn { flex: 1; padding: 13px; border-radius: 12px; border: 1px solid #475569; background: #1e293b; color: #fff; font: inherit; font-weight: 700; font-size: 16px; }
+.hz-btn.primary { background: #16a34a; border-color: #16a34a; }
+.hz-btn[disabled] { opacity: .4; }
+
+/* main page: obstacles row in "Come stendi" and the direct-sun line in the day cards */
+.setup-hz { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.setup-hz b { font-weight: 600; }
+.setup-hz a { font-weight: 600; }
+.sun-line { font-size: 13px; margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--bg); }

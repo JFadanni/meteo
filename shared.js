@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v17';
+const VERSIONE = 'v18';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -61,6 +61,29 @@ function sanitizeSetup(v) {
     facing: o.facing in Core.FACINGS ? o.facing : null,
   };
 }
+
+// Obstacles around the rack (buildings, trees), measured with the camera on orizzonte.html. Only the sky mask is kept,
+// on this phone: never an image. Kept apart from `setup`, so it never ends up in the configuration copied for GitHub
+// (the repository is public, and a skyline is enough to recognise a place).
+// bucato.orizzonte = { v: 1, data, lat, lon, nome, cielo (Core.encodeHorizon), attivo, bussola, corr, fov, copertura }
+// It applies within HZ_RADIUS_KM of where it was measured: elsewhere the rack is not there.
+const LS_HZ = 'bucato.orizzonte', HZ_RADIUS_KM = 2;
+let hzMemo = { s: null, hz: null };
+const orizzonte = {
+  get() {
+    const o = store.get(LS_HZ);
+    if (!o || o.v !== 1 || !Number.isFinite(o.lat) || !Number.isFinite(o.lon) || typeof o.cielo !== 'string') return null;
+    if (hzMemo.s !== o.cielo) hzMemo = { s: o.cielo, hz: Core.decodeHorizon(o.cielo) };
+    return hzMemo.hz ? { ...o, hz: hzMemo.hz } : null;
+  },
+  set(o) { store.set(LS_HZ, o); },
+  remove() { try { localStorage.removeItem(LS_HZ); } catch { /* ignore */ } },
+  distKm(o, p) { return Core.stationDistance(o, p.lat, p.lon, null).dKm; },
+  // the measured horizon for place p ({ lat, lon }), if in use and measured within HZ_RADIUS_KM; else null
+  at(p) { const o = this.get(); return o && o.attivo !== false && p && this.distKm(o, p) <= HZ_RADIUS_KM ? o.hz : null; },
+};
+// The setup for the calculations at place p: with the measured horizon where it applies.
+const calcSetup = p => { const hz = orizzonte.at(p); return hz ? { ...setup, horizon: hz } : setup; };
 
 // ---------------- fetching ----------------
 async function getJSON(url, cached = false) {
@@ -190,6 +213,9 @@ const dayName = (ymd, d) => {
   const [y, m, dd] = ymd.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, dd, 12)).toLocaleDateString('it-IT', { weekday: 'long', timeZone: 'UTC' }).replace(/^./, c => c.toUpperCase());
 };
+// Hours and durations to the minute (direct sun on the rack, obstacles page): 9:05, 2 h 30, 45 min.
+const fmtHM = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const fmtDur = h => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`; };
 const dateShort = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
 const arpavIcon = img => (img ? `https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/${img}` : null);
 

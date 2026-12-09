@@ -92,12 +92,13 @@ function render(raw, zone, inVeneto) {
   const det = raw.det ? Core.parseDeterministic(raw.det) : null;
   const ens = raw.ens ? Core.parseEnsemble(raw.ens) : null;
   const prev = raw.prev ? Core.parsePrevious(raw.prev) : null;
-  const args = { det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup, lat: loc.lat };
+  const cs = calcSetup(loc);                            // with the obstacles measured around the rack, if any
+  const args = { det, ens, prev, sun: raw.sun, arpav: raw.arpav, load: loadType, setup: cs, lat: loc.lat };
   const base = Core.analyse(args);
   const stesa = stesaOggi();
   const res = stesa != null ? Core.analyse({ ...args, stesa }) : base;
   baseToday = base.days[0];
-  if (obsState) obsState.compare = Core.compareToday({ obs: obsState.map, det, sun: raw.sun, lat: loc.lat, load: loadType, setup });
+  if (obsState) obsState.compare = Core.compareToday({ obs: obsState.map, det, sun: raw.sun, lat: loc.lat, load: loadType, setup: cs });
   renderLoadPicker();
   renderSetup();
   renderDayBar(res);
@@ -135,14 +136,15 @@ function renderEvening(res, prev) {
     }
     return;
   }
-  const chk = Core.eveningCheck({ day: tomorrow, ensFull, prev, compare: obsState?.compare, setup, lat: loc.lat });
+  const chk = Core.eveningCheck({ day: tomorrow, ensFull, prev, compare: obsState?.compare, setup: calcSetup(loc), lat: loc.lat });
+  const oriz = !!orizzonte.at(loc);
   const isEvening = Core.nowHourFloat() >= EVENING_FROM;
   let saved = hist.day(tomorrow.date);
   if (isEvening) {
     saved = hist.addCheck(tomorrow.date, { at: new Date().toISOString(), score: chk.score, cat: chk.cat, rel: chk.rel, R: round2(chk.R),
       pSame: round2(chk.ens?.pSame), pGood: round2(chk.ens?.pGood), q10: chk.ens?.q10, q50: chk.ens?.q50, q90: chk.ens?.q90,
       trend: chk.trend ? Math.round(chk.trend.d1) : null, P: round2(tomorrow.P), dryFrac: round2(tomorrow.dryFrac),
-      reasons: chk.reasons.map(r => r.k), load: tomorrow.load });
+      reasons: chk.reasons.map(r => r.k), load: tomorrow.load, ...(oriz ? { oriz: true } : {}) });
   }
   const after20 = Core.nowHourFloat() >= Core.EVENING_HOUR;
   // the first check of the evening made before 20:00, if this one replaces it
@@ -166,7 +168,8 @@ function renderEvening(res, prev) {
     earlier ? el('p', { class: 'ev-note' }, `🔄 Aggiornata dopo le 20. Alle ${hhmm(earlier.at)} era: punteggio ${earlier.score}, affidabilità ${earlier.rel}` +
       (earlier.rel === chk.rel && Core.category(earlier.score) === chk.cat ? ' — confermata.' : ` — ora ${chk.score}, ${chk.rel}.`)) : null,
     srv ? el('p', { class: 'ev-note' }, `🖥 Verifica automatica delle ${hhmm(srv.emessa)}: punteggio ${srv.score}, affidabilità ${srv.rel}` +
-      (srv.ens ? `, regge in ${Math.round(srv.ens.pSame * 100)} scenari su 100` : '') + (srv.carico !== tomorrow.load ? ` (calcolata per carico ${srv.carico})` : '') + '.') : null,
+      (srv.ens ? `, regge in ${Math.round(srv.ens.pSame * 100)} scenari su 100` : '') + (srv.carico !== tomorrow.load ? ` (calcolata per carico ${srv.carico})` : '') +
+      (oriz ? ' (senza gli ostacoli che hai misurato)' : '') + '.') : null,
     el('dl', { class: 'metrics ev-metrics' },
       metric('Affidabilità', chk.rel, `indice ${Math.round(chk.R * 100)}/100`),
       ens ? metric('Il giudizio regge', `${Math.round(ens.pSame * 100)} su 100`, `scenari con punteggio ${chk.catName}`) : metric('Ensemble', '–', 'non disponibile'),
@@ -213,11 +216,12 @@ function renderHero({ best, days }) {
 
 // Today: what was forecast last evening, what the nearest station measured so far, link to the comparison page.
 // base = today with the laundry hung at the start of the window, like the evening check: same window, fair comparison.
-// Only a check made for the same load as now: the server's uses the load of tools/localita.json, the phone's the one
-// chosen that evening.
+// Only a check made for the same load as now (the server's uses the load of tools/localita.json, the phone's the one
+// chosen that evening) and with the same obstacles: the server never has the ones measured on the phone (oriz).
 function eveningVsNow(base) {
   const h = hist.day(base.date);
-  const sameLoad = c => c && (c.carico ?? c.load ?? base.load) === base.load;
+  const oriz = !!orizzonte.at(loc);
+  const sameLoad = c => c && (c.carico ?? c.load ?? base.load) === base.load && !!c.oriz === oriz;
   const e = [h?.auto20, h?.serale].find(sameLoad);
   if (!e || base.score == null) return null;
   const nowCat = Core.category(base.score), cat = e.cat ?? Core.category(e.score), same = nowCat === cat;
@@ -306,7 +310,7 @@ function hintLine(day, v) {
 }
 
 // Today: how dry the laundry hung at the chosen hour would be now (observed hours from the station, then forecast).
-const dryNowOf = day => Core.dryingNow({ day, compare: obsState?.compare, t: Core.nowHourFloat(), load: loadType, setup });
+const dryNowOf = day => Core.dryingNow({ day, compare: obsState?.compare, t: Core.nowHourFloat(), load: loadType, setup: calcSetup(loc) });
 
 // Double ring for today: outside the score, inside how dry the laundry is now (dn from dryNowOf; null = not hung yet).
 function doubleRing(day, dn, size = 58) {
@@ -400,6 +404,8 @@ function renderDays({ days, best }) {
         windMetric(day),
       ));
 
+      const sl = sunLine(day);
+      if (sl) card.append(sl);
       card.append(ensembleBox(day));
       card.append(hourStrip(day));
       if (day.conf) card.append(confLine(day));
@@ -611,6 +617,7 @@ function renderSetup() {
     return el('label', {}, el('span', {}, label), sel, hint ? el('small', { class: 'muted' }, hint) : null);
   };
   const summary = [site.label + (setup.facing ? (site.facade ? ` ${setup.facing}` : `, lato ${setup.facing} della casa`) : ''), Core.SPACINGS[setup.spacing].label.toLowerCase(), `${setup.rpm} giri`];
+  if (orizzonte.at(loc)) summary.push('ostacoli misurati');
   const open = box.querySelector('details')?.open ?? false;
   const det = el('details', {},
     el('summary', {}, el('span', { class: 'load-l' }, 'Come stendi: '), summary.join(' · ')),
@@ -622,9 +629,34 @@ function renderSetup() {
         : select('Lo stendino è sul lato della casa', 'facing', [[null, 'Lontano da edifici'], ...Object.keys(Core.FACINGS).map(k => [k, FACING_NAMES[k]])],
           'col sole o il vento dietro la casa, lo stendino è in ombra o al riparo'),
       select('Stendino', 'spacing', Object.entries(Core.SPACINGS).map(([k, v]) => [k, v.label]), 'i capi interni ricevono meno sole e vento'),
-      select('Centrifuga', 'rpm', Core.RPMS.map(r => [r, `${r} giri/min`]), 'più giri, meno acqua da asciugare')));
+      select('Centrifuga', 'rpm', Core.RPMS.map(r => [r, `${r} giri/min`]), 'più giri, meno acqua da asciugare'),
+      obstaclesRow()));
   det.open = open;
   box.replaceChildren(det);
+}
+
+// Obstacles around the rack (palazzi, alberi) measured with the camera on orizzonte.html: state and link.
+function obstaclesRow() {
+  const o = orizzonte.get(), here = o && orizzonte.distKm(o, loc) <= HZ_RADIUS_KM;
+  const link = (t) => el('a', { href: 'orizzonte.html' }, t);
+  let txt, act;
+  if (!o) { txt = 'non misurati'; act = link('📷 Misurali con la fotocamera'); }
+  else if (!here) { txt = `misurati a ${o.nome}, non qui`; act = link('📷 Misura qui'); }
+  else if (o.attivo === false) { txt = `misurati il ${dateShort(o.data)}, ma non usati`; act = link('Vedi'); }
+  else { txt = `misurati il ${dateShort(o.data)}, usati nel calcolo`; act = link('Vedi o rifai'); }
+  return el('div', { class: 'setup-hz' }, el('span', {}, el('b', {}, 'Palazzi e alberi attorno: '), txt), act,
+    el('small', { class: 'muted' }, 'quanto sole arriva davvero allo stendino; le immagini non lasciano il telefono'));
+}
+
+// When the direct sun reaches the rack on a clear day, with the measured obstacles (day cards; only with a measurement).
+function sunLine(day) {
+  const hz = orizzonte.at(loc);
+  if (!hz || day.sunrise == null) return null;
+  const solarNoon = (day.sunrise + day.sunset) / 2;
+  const t = Core.directSunSpans({ hz, date: day.date, lat: loc.lat, solarNoon, start: day.start, end: day.end, setup });
+  const spans = t.spans.map(s => `${fmtHM(s.from)}–${fmtHM(s.to)}${s.kind === 'filtrato' ? ' in parte' : ''}`);
+  return el('div', { class: 'sun-line' }, '☀ ', el('b', {}, 'Sole diretto sullo stendino'), ' (se sereno): ',
+    spans.length ? spans.join(', ') : 'mai, per gli ostacoli attorno', el('span', { class: 'muted' }, ` · ${fmtDur(t.sole + 0.5 * t.filtrato)}`));
 }
 
 // ---------------- location UI ----------------
@@ -670,6 +702,9 @@ function setupLocationUI() {
     }, 300);
   });
 }
+
+// Back from orizzonte.html (page restored from the back-forward cache): the obstacles may have changed.
+addEventListener('pageshow', e => { if (e.persisted && lastRender) render(...lastRender); });
 
 // ---------------- boot ----------------
 setupLocationUI();

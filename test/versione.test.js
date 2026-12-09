@@ -17,7 +17,7 @@ check('CACHE in sw.js = "bucato-" + VERSIONE in shared.js', cache && versione &&
 
 const shell = JSON.parse(/const SHELL = (\[[^\]]*\])/.exec(sw)[1].replace(/'/g, '"'));
 for (const f of shell.filter(f => f !== './')) check(`file della shell esistente: ${f}`, fs.existsSync(path.join(root, f)));
-for (const page of ['index.html', 'confronto.html']) {
+for (const page of ['index.html', 'confronto.html', 'orizzonte.html']) {
   const html = read(page);
   const used = [...html.matchAll(/<script src="([^"]+)"/g), ...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
   const missing = used.filter(f => !shell.includes(f));

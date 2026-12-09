@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bucato — ostacoli attorno allo stendino</title>
+  <meta name="description" content="Misura con la fotocamera e la bussola i palazzi e gli alberi che fanno ombra allo stendino.">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="hz-page">
+  <header class="top">
+    <div class="loc">
+      <a href="./" class="back">← Bucato</a>
+      <div class="place">Ostacoli attorno allo stendino</div>
+      <div id="place" class="muted small">…</div>
+    </div>
+  </header>
+
+  <main>
+    <div id="status" class="status" hidden></div>
+
+    <section id="intro" class="cmp-card" hidden>
+      <h2>Quanto sole arriva davvero allo stendino</h2>
+      <p>Un balcone esposto a sud non è per forza al sole tutto il giorno: un palazzo o un albero nella direzione del sole
+        possono coprirlo per ore, soprattutto d’inverno, quando il sole resta basso. Con la fotocamera e la bussola del
+        telefono l’app misura la sagoma degli ostacoli e la usa nel calcolo dell’asciugatura.</p>
+      <ol class="hz-steps">
+        <li>Vai dove stendi e tieni il telefono <b>in verticale, all’altezza dei panni</b>.</li>
+        <li>Ruota lentamente su te stesso inquadrando il <b>bordo tra il cielo e gli ostacoli</b>. Sullo schermo vedi
+          l’arco del sole di oggi e quelli di giugno e dicembre: capisci subito che cosa gli fa ombra.</li>
+        <li>Quando la barra in alto è verde su tutto il tratto giallo (il percorso del sole), premi <b>Fine</b>. Basta meno di un minuto.</li>
+        <li>Se il sole è in vista, inquadralo per un attimo: serve a correggere la bussola, che le ringhiere di ferro disturbano.
+          Guarda lo schermo, non il sole.</li>
+      </ol>
+      <div class="hz-privacy">
+        <b>🔒 Le immagini restano nel telefono e non vengono salvate.</b> Ogni fotogramma viene rimpicciolito a circa 70×100 punti
+        (circa un grado l’uno: volti e targhe non si distinguono), se ne ricava solo dove c’è cielo, e poi viene scartato.
+        Sul telefono resta solo la mappa del cielo: in ogni direzione, fino a che altezza arrivano gli ostacoli.
+        Non viene inviata a nessuno e non entra nella configurazione delle località per GitHub, perché la sagoma
+        dell’orizzonte basta a riconoscere un luogo.
+      </div>
+      <p id="intro-where" class="muted small"></p>
+      <button id="start" type="button" class="primary">📷 Inizia la misura</button>
+    </section>
+
+    <section id="result" class="cmp-card" hidden></section>
+
+    <details class="method">
+      <summary>Come funziona la misura</summary>
+      <h4>Dove guarda il telefono</h4>
+      <p>I sensori di orientamento danno, a ogni fotogramma, la rotazione del telefono rispetto al nord e alla verticale. Con
+        il campo visivo della fotocamera, ogni punto dell’immagine diventa una direzione nel cielo: azimut (da nord, in senso
+        orario) ed elevazione. Il campo visivo parte da un valore tipico e si tara da solo mentre ruoti: l’immagine scorre di
+        tanti punti quanti ne prevede la rotazione misurata dai sensori. Al nord magnetico della bussola si aggiunge la
+        declinazione (circa 4° in Veneto). Se il sole entra nell’inquadratura, la sua posizione vera (dall’ora e dal luogo)
+        corregge la bussola, anche quando una ringhiera o il cemento armato la fanno sbagliare di parecchi gradi.</p>
+      <h4>Cielo o ostacolo</h4>
+      <p>Il cielo è chiaro nel canale blu, e più blu che rosso quando è sereno; muri, mattoni e chiome lo sono molto meno.
+        A ogni fotogramma una soglia automatica (metodo di Otsu, lo stesso delle foto emisferiche usate per misurare l’apertura
+        delle chiome nei boschi) separa le due classi. Poi, colonna per colonna, si traccia la linea del cielo che meglio
+        separa il cielo sopra dagli ostacoli sotto, senza salti inutili (programmazione dinamica). Sotto la linea, i buchi tra i
+        rami restano: un albero spoglio d’inverno lascia passare una parte del sole. Ogni direzione viene vista in più
+        fotogrammi e si fa la media, pesando di più il centro dell’inquadratura.</p>
+      <h4>Nel calcolo dell’asciugatura</h4>
+      <p>Ogni 10 minuti si guarda se il sole è dietro un ostacolo: la luce diretta di quell’ora viene ridotta della parte coperta
+        (o filtrata dai rami). La luce diffusa e la perdita di calore verso il cielo sereno diminuiscono con la parte di cielo
+        nascosta; gli ostacoli rimandano un po’ di luce. Le altre regole del balcone (facciata, balcone di sopra) restano; in
+        giardino la casa è già nella misura. La misura vale entro 2 km da dove l’hai fatta.</p>
+    </details>
+  </main>
+
+  <section id="scanner" class="hz-scan" hidden aria-label="Misura in corso">
+    <div class="hz-top">
+      <canvas id="cov" class="hz-cov" aria-hidden="true"></canvas>
+      <div class="hz-legend"><span><i class="lg-sec"></i>percorso del sole</span><span><i class="lg-cov"></i>misurato</span></div>
+    </div>
+    <div id="view" class="hz-view">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay" class="hz-overlay" aria-hidden="true"></canvas>
+    </div>
+    <div id="hint" class="hz-hint" role="status" aria-live="polite"></div>
+    <div class="hz-btns">
+      <button id="annulla" type="button" class="hz-btn">Annulla</button>
+      <button id="riprendi" type="button" class="hz-btn" hidden>Riprendi</button>
+      <button id="fine" type="button" class="hz-btn">Fine</button>
+    </div>
+  </section>
+
+  <footer class="foot small muted">
+    <div>Calcoli del sole: posizione astronomica per la località dell’app. Nessuna immagine lascia il telefono.</div>
+  </footer>
+
+  <script src="core.js"></script>
+  <script src="shared.js"></script>
+  <script src="orizzonte.js"></script>
+  <script src="misura.js"></script>
+</body>
+</html>

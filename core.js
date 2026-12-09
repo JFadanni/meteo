@@ -219,14 +219,120 @@ const Core = (() => {
     return { el: Math.asin(clamp(sinEl, -1, 1)) / RAD, az };
   }
 
-  // Direct beam intercepted per m² of hung sheet (both faces), before crowding.
-  function directOnSheet(dni, el, az, site, facing) {
+  // Sunrise, sunset and solar noon in local clock hours (Europe/Rome) from astronomy alone, for when no forecast is
+  // at hand (the obstacle page). Same declination as solarPos; equation of time to ±1 min; −0.833° for refraction and
+  // the sun's disc. Agrees with Open-Meteo's times within a few minutes.
+  function sunTimes(ymd, lat, lon) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const doy = (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 864e5;
+    const dec = 23.44 * RAD * Math.sin(2 * Math.PI * (284 + doy) / 365);
+    const B = 2 * Math.PI * (doy - 81) / 364;
+    const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);          // minutes
+    const off = Number(hourFmt.format(new Date(Date.UTC(y, m - 1, d, 12))).split(':')[0]) - 12;   // UTC+1 or +2
+    const solarNoon = 12 - lon / 15 + off - eot / 60, phi = lat * RAD;
+    const cw = (Math.sin(-0.833 * RAD) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
+    const half = Math.acos(clamp(cw, -1, 1)) / RAD / 15;
+    return { sunrise: solarNoon - half, sunset: solarNoon + half, solarNoon };
+  }
+  // The same, shaped like Open-Meteo's daily sunrise/sunset (the `sun` argument of dayWindow) for the given days.
+  function sunDaily(dates, lat, lon) {
+    const iso = (ymd, h) => `${ymd}T${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+    const t = dates.map(d => sunTimes(d, lat, lon));
+    return { daily: { time: dates, sunrise: t.map((x, i) => iso(dates[i], x.sunrise)), sunset: t.map((x, i) => iso(dates[i], x.sunset)) } };
+  }
+
+  // ---------------------------------------------------------------------------
+  // HORIZON — buildings and trees around the rack, measured with the phone's camera and compass (orizzonte.html).
+  // A sky mask on an angular grid of HZ_STEP° of compass azimuth × HZ_STEP° of elevation (0–90°). Each cell holds the
+  // share of sky seen there: 0 = solid obstacle, 1 = open sky, in between = the gaps in a tree crown; NaN = not
+  // measured (treated as open: the site's own rules still apply there). Kept as a string, one character per cell,
+  // azimuth-major: '0'–'9' = share × 9 rounded, '.' = not measured. With setup.horizon (from decodeHorizon):
+  //  - the direct beam is scaled by the sky share along the sun's path within each hour (sunAt → o.vis);
+  //  - diffuse light and the infrared loss scale with the sky seen, relative to the same site with nothing around
+  //    (horizonSky), and in a garden the measured mask replaces the "house" rule (the house is in the mask);
+  //  - with global radiation only (stations, previous runs) GHI is split into direct and diffuse (Erbs) for the same.
+  const HZ_STEP = 2, HZ_NAZ = 360 / HZ_STEP, HZ_NEL = 90 / HZ_STEP;
+  // Diffuse light reflected by the obstacles toward the rack, as a share of the sky they hide: walls and crowns of
+  // albedo ≈ 0.2 lit by about half the sky (urban radiation models, e.g. SOLWEIG, use wall albedo 0.20).
+  const OBST_REFL = 0.1;
+  function encodeHorizon(cells) {
+    let s = '';
+    for (let i = 0; i < HZ_NAZ * HZ_NEL; i++) {
+      const v = cells[i];
+      s += Number.isFinite(v) ? String(Math.round(clamp(v, 0, 1) * 9)) : '.';
+    }
+    return s;
+  }
+  function decodeHorizon(str) {
+    if (typeof str !== 'string' || str.length !== HZ_NAZ * HZ_NEL || /[^0-9.]/.test(str)) return null;
+    const cells = new Float32Array(str.length);
+    for (let i = 0; i < str.length; i++) cells[i] = str[i] === '.' ? NaN : Number(str[i]) / 9;
+    return { cells, memo: {} };
+  }
+  // Sky share at (el, az): the cell it falls in; 0 below the horizon; null where not measured.
+  function horizonAt(hz, el, az) {
+    if (!(el >= 0)) return 0;
+    const i = Math.floor((((az % 360) + 360) % 360) / HZ_STEP) % HZ_NAZ, j = Math.min(HZ_NEL - 1, Math.floor(el / HZ_STEP));
+    const v = hz.cells[i * HZ_NEL + j];
+    return Number.isNaN(v) ? null : v;
+  }
+  // Share of the direct beam that reaches the rack in the hour [H, H+1): the sky share at the sun's position every
+  // 10 minutes (1 where not measured), averaged over the moments with the sun above the horizon.
+  function sunVisibility(hz, ymd, H, lat, solarNoon, n = 6) {
+    let s = 0, k = 0;
+    for (let i = 0; i < n; i++) {
+      const { el, az } = solarPos(ymd, H + (i + 0.5) / n, lat, solarNoon);
+      if (el <= 0) continue;
+      s += horizonAt(hz, el, az) ?? 1; k++;
+    }
+    return k ? s / k : 1;
+  }
+  // The sun for the hour [H, H+1): position at mid-hour, plus vis (sunVisibility) with a measured horizon.
+  function sunAt(ymd, H, lat, solarNoon, hz = null) {
+    const p = solarPos(ymd, H + 0.5, lat, solarNoon);
+    return hz ? { ...p, vis: sunVisibility(hz, ymd, H, lat, solarNoon) } : p;
+  }
+  // Sky seen by the laundry relative to the same site with nothing around. Vertical sheets weight the sky by
+  // cos²(elevation): one cos for the solid angle, one for the incidence (averaged over the sheet's orientation). On a
+  // balcony that faces a known way only the half in front counts, × cos(Δaz), and only below the balcony above
+  // (site.cutoff): the site's own sky factor already accounts for the wall behind and the slab above. Measured cells
+  // only; 1 when none. Memoised in the decoded horizon.
+  function horizonSky(hz, siteKey, facing) {
+    const key = `${siteKey}|${facing}`;
+    if (hz.memo[key] != null) return hz.memo[key];
+    const site = SITES[siteKey] || SITES.aperto, f = site.facade ? FACINGS[facing] : null;
+    let num = 0, den = 0;
+    for (let i = 0; i < HZ_NAZ; i++) {
+      let wa = 1;
+      if (f != null) { wa = Math.cos(((i + 0.5) * HZ_STEP - f) * RAD); if (wa <= 0) continue; }
+      for (let j = 0; j < HZ_NEL; j++) {
+        const el = (j + 0.5) * HZ_STEP;
+        if (site.facade && el > site.cutoff) break;
+        const v = hz.cells[i * HZ_NEL + j];
+        if (Number.isNaN(v)) continue;
+        const w = wa * Math.cos(el * RAD) ** 2;
+        num += w * v; den += w;
+      }
+    }
+    return (hz.memo[key] = den > 0 ? num / den : 1);
+  }
+  // Diffuse share of global radiation from the clearness index kt = GHI / (1361·sin el) (Erbs et al. 1982).
+  function diffuseFraction(ghi, el) {
+    if (!(el > 2) || !(ghi > 0)) return 1;
+    const kt = clamp(ghi / (1361 * Math.sin(el * RAD)), 0, 1);
+    return kt <= 0.22 ? 1 - 0.09 * kt
+      : kt <= 0.8 ? 0.9511 - 0.1604 * kt + 4.388 * kt ** 2 - 16.638 * kt ** 3 + 12.336 * kt ** 4 : 0.165;
+  }
+
+  // Direct beam intercepted per m² of hung sheet (both faces), before crowding. measured: the obstacles come from a
+  // measured horizon (applied by the caller), so the garden's "house behind" rule is not used.
+  function directOnSheet(dni, el, az, site, facing, measured = false) {
     if (dni <= 20 || el <= 0) return 0;
     const ce = Math.cos(el * RAD);
     const f = FACINGS[facing];
     if (!site.facade) {                                             // random orientation: mean |cos Δaz| = 2/π
       const beam = dni * ce * 2 / Math.PI;
-      if (f == null || az == null) return beam;
+      if (measured || f == null || az == null) return beam;
       const cd = Math.cos((az - f) * RAD);
       if (cd >= 0) return beam;                                     // sun on the garden side of the house
       const profile = Math.atan(Math.tan(el * RAD) / -cd) / RAD;   // sun behind the house: above its roof?
@@ -264,16 +370,24 @@ const Core = (() => {
     const u = Math.max(0.3, ((o.wind ?? 5) / 3.6) * site.wind * windExposure(o.wind, o.windDir, site, setup.facing));
     const h = (2.8 + 3.0 * Math.min(u, 10)) * sp.conv;
 
-    const sky = !site.facade && FACINGS[setup.facing] != null ? site.houseSky : site.sky;
+    // with a measured horizon: sky seen (infrared loss) and, for diffuse light, the sky plus what the obstacles reflect
+    const hz = setup.horizon || null, hzSky = hz ? horizonSky(hz, setup.site, setup.facing) : 1;
+    const hzDif = hzSky + OBST_REFL * (1 - hzSky);
+    const sky = hz ? site.sky * hzSky : !site.facade && FACINGS[setup.facing] != null ? site.houseSky : site.sky;
+    const skyDif = hz ? site.sky * hzDif : sky;
     const ghi = Math.max(0, o.ghi ?? 0);
     let sw;
     if (o.dni != null && o.dif != null) {
       const dni = Math.max(0, o.dni), dif = Math.max(0, o.dif);
       let el = o.el;                                                // from geometry, else from GHI = DNI·sinEl + DIF
       if (el == null) el = dni > 20 ? Math.asin(clamp((ghi - dif) / dni, 0, 1)) / RAD : 0;
-      sw = directOnSheet(dni, el, o.az, site, setup.facing) + sky * (dif + GROUND_ALB * ghi);
+      sw = directOnSheet(dni, el, o.az, site, setup.facing, !!hz) * (hz ? o.vis ?? 1 : 1) + skyDif * (dif + GROUND_ALB * ghi);
     } else {
       sw = (site.facade ? 0.6 : 1.1) * ghi;                         // fallback: typical sheet/horizontal ratio
+      if (hz && o.el != null) {                                     // obstacles: on the diffuse and the direct share
+        const kd = diffuseFraction(ghi, o.el);
+        sw *= kd * hzDif + (1 - kd) * (o.vis ?? 1);
+      }
     }
     const TK = T + 273.15;
     const c = clamp((o.cc ?? 50) / 100, 0, 1);
@@ -323,6 +437,28 @@ const Core = (() => {
     const steps = hourly.map((o, H) => ({ H, ...(fabricFluxes(o, setup) || { E: null }) }));
     const { dryAt, dryFrac } = dryingCurve(steps, setup);
     return { hours: dryAt ?? Infinity, dryFrac };
+  }
+
+  // When the direct sun reaches the rack on a clear day, between the hours start and end: every 5 minutes, the site's
+  // own geometry (façade, balcony above, house) and, with a measured horizon, the sky share at the sun's position:
+  // ≥ 0.7 sun, 0.15–0.7 partly ('filtrato': through branches, or on the edge of an obstacle), less = shade. Returns { spans: [{ from, to, kind }],
+  // sole, filtrato } (hours).
+  function directSunSpans({ hz = null, date, lat, solarNoon, start, end, setup = {} }) {
+    const site = SITES[setup.site] || SITES.aperto, n = Math.round((end - start) * 12);
+    const spans = [];
+    let sole = 0, filtrato = 0;
+    for (let i = 0; i < n; i++) {
+      const t = start + i / 12;
+      const { el, az } = solarPos(date, t + 1 / 24, lat, solarNoon);
+      const v = directOnSheet(1000, el, az, site, setup.facing, !!hz) > 0 ? (hz ? horizonAt(hz, el, az) ?? 1 : 1) : 0;
+      const kind = v >= 0.7 ? 'sole' : v >= 0.15 ? 'filtrato' : null;
+      if (!kind) continue;
+      if (kind === 'sole') sole += 1 / 12; else filtrato += 1 / 12;
+      const last = spans[spans.length - 1];
+      if (last && last.kind === kind && Math.abs(last.to - t) < 1e-6) last.to = t + 1 / 12;
+      else spans.push({ from: t, to: t + 1 / 12, kind });
+    }
+    return { spans, sole, filtrato };
   }
 
   // ---------------------------------------------------------------------------
@@ -488,7 +624,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
 
       // --- deterministic multimodel ---
       // sun position at mid-interval (radiation is the mean over the hour)
-      const sunPos = hours.map(({ H }) => solarPos(date, H + 0.5, lat, solarNoon));
+      const sunPos = hours.map(({ H }) => sunAt(date, H, lat, solarNoon, opts.horizon));
 
       const perModel = [];
       if (det && hours.length) {
@@ -501,7 +637,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
             const f = fabricFluxes({
               T: g('temperature_2m'), RH: g('relative_humidity_2m'), vpd: g('vapour_pressure_deficit'),
               wind: g('wind_speed_10m'), windDir: g('wind_direction_10m'), ghi: g('shortwave_radiation'), dni: g('direct_normal_irradiance'),
-              dif: g('diffuse_radiation'), cc: g('cloud_cover'), el: sunPos[k].el, az: sunPos[k].az,
+              dif: g('diffuse_radiation'), cc: g('cloud_cover'), el: sunPos[k].el, az: sunPos[k].az, vis: sunPos[k].vis,
             }, opts);
             rates.push(f ? f.E : null); rhs.push(f ? f.rhs : null);
             const spd = g('wind_speed_10m'), dir = g('wind_direction_10m');
@@ -841,8 +977,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
         const ghi = src === 'obs' && !sunObs ? r.now.SW : x.SW;
         const wind = src === 'obs' && !windObs ? r.now.W : x.W;
         if (x.T == null || x.RH == null || ghi == null) break;
-        const { el, az } = solarPos(date, H + 0.5, lat, solarNoon);
-        const f = fabricFluxes({ T: x.T, RH: x.RH, wind, windDir: src === 'obs' ? x.WD : null, ghi, cc: r.cc, el, az }, opts);
+        const { el, az, vis } = sunAt(date, H, lat, solarNoon, opts.horizon);
+        const f = fabricFluxes({ T: x.T, RH: x.RH, wind, windDir: src === 'obs' ? x.WD : null, ghi, cc: r.cc, el, az, vis }, opts);
         steps.push({ H, E: f?.E ?? null, rhs: f?.rhs ?? null, wet: (x.P ?? 0) >= RAIN_HOUR_MM });
       }
       if (!steps.length) continue;
@@ -856,7 +992,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
       rain: winRows.length && winRows.every(r => r.obs.P != null) ? winRows.reduce((a, r) => a + r.obs.P, 0) : null,   // only if complete
       rh: avg(winRows.map(r => r.obs.RH).filter(x => x != null)),
     };
-    return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, winObs, window: { start, end, winStart }, sunObs, windObs };
+    return { date, rows, lastObs: lastObs ? lastObs.key : null, stats, rain, drying, winObs, window: { start, end, winStart }, sunObs, windObs,
+      oriz: !!opts.horizon };
   }
 
   // The day as it went, from the station data, scored like a forecast (rain in the window: P = 1, else 0). Only once
@@ -940,7 +1077,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
   function eveningCheck({ day, ensFull, prev, compare, setup = {}, lat = 45.5 }) {
     const opts = { ...DEFAULT_SETUP, ...setup, load: day.load };
     const solarNoon = (day.sunrise + day.sunset) / 2;
-    const sunPos = day.hours.map(({ H }) => solarPos(day.date, H + 0.5, lat, solarNoon));
+    const sunPos = day.hours.map(({ H }) => sunAt(day.date, H, lat, solarNoon, opts.horizon));
     const reasons = [];
     let R = 1;
     const cat = category(day.score);
@@ -961,7 +1098,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
           rainV.push(p); rhV.push(g('relative_humidity_2m', i));
           const f = fabricFluxes({ T: g('temperature_2m', i), RH: g('relative_humidity_2m', i), wind: g('wind_speed_10m', i),
             windDir: g('wind_direction_10m', i), ghi: g('shortwave_radiation', i), dni: g('direct_normal_irradiance', i),
-            dif: g('diffuse_radiation', i), cc: g('cloud_cover', i), el: sunPos[k].el, az: sunPos[k].az }, opts);
+            dif: g('diffuse_radiation', i), cc: g('cloud_cover', i), el: sunPos[k].el, az: sunPos[k].az, vis: sunPos[k].vis }, opts);
           if (!f) { ok = false; return; }                 // e.g. ICON-EU-EPS has no humidity: not usable for drying
           steps.push({ H, E: f.E, rhs: f.rhs });
         });
@@ -1005,7 +1142,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
             const i = prev.idx.get(key);
             const g = v => (i == null ? null : pm.s[`${v}_${n}`]?.[i] ?? null);
             const f = fabricFluxes({ T: g('temperature_2m'), RH: g('relative_humidity_2m'), wind: g('wind_speed_10m'),
-              ghi: g('shortwave_radiation'), cc: g('cloud_cover'), el: sunPos[k].el, az: sunPos[k].az }, opts);
+              ghi: g('shortwave_radiation'), cc: g('cloud_cover'), el: sunPos[k].el, az: sunPos[k].az, vis: sunPos[k].vis }, opts);
             if (!f || g('precipitation') == null) { ok = false; return; }
             steps.push({ H, E: f.E, rhs: f.rhs }); rain.push(g('precipitation'));
           });
@@ -1016,7 +1153,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
         // the current run of the same model, through the same GHI-only path
         const steps = day.hours.map(({ H }, k) => {
           const f = fabricFluxes({ T: nowM.temp?.[k], RH: nowM.rh[k], wind: nowM.wind?.[k], ghi: nowM.ghi?.[k], cc: nowM.cc?.[k],
-            el: sunPos[k].el, az: sunPos[k].az }, opts);
+            el: sunPos[k].el, az: sunPos[k].az, vis: sunPos[k].vis }, opts);
           return f ? { H, E: f.E, rhs: f.rhs } : { H, E: null };
         });
         const df = dryingCurve(steps, opts).dryFrac;
@@ -1097,6 +1234,7 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
     LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, HANG_GRACE_H, OBS_VARS,
     nearestZone, arpavZone, dayWindow, todayYMD, addDays, nowHourFloat, scoreOf, observedDay, dryingNow, parseArpav, italianDateToYMD, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
+    sunTimes, sunDaily, HZ_STEP, HZ_NAZ, HZ_NEL, encodeHorizon, decodeHorizon, horizonAt, sunVisibility, sunAt, horizonSky, diffuseFraction, directSunSpans,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
     localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, windTo10m, obsByHour, detMean,
     compareToday, eveningCheck, category, YESTERDAY_UNTIL, showYesterday };

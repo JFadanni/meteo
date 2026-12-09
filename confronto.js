@@ -70,7 +70,8 @@ async function load({ force = false } = {}) {
   setStatus(warn.length ? `Dati parziali: ${warn.join(', ')}` : '', !!warn.length);
 
   const detP = Core.parseDeterministic(ok(det));
-  const common = { obs: obs?.map || new Map(), det: detP, sun: ok(sun), lat: place.lat, load: loadType, setup, now };
+  const cs = calcSetup(place);                          // with the obstacles measured around the rack, if they apply here
+  const common = { obs: obs?.map || new Map(), det: detP, sun: ok(sun), lat: place.lat, load: loadType, setup: cs, now };
   const eveP = ok(eve) ? Core.parseDeterministic(ok(eve).json) : null;
   // oggi con l'ora di stesa scelta nella pagina principale (o l'inizio della finestra); lo storico sempre con l'inizio
   const stesa = stesaOggi();
@@ -78,7 +79,7 @@ async function load({ force = false } = {}) {
   const cmpBase = stesa != null ? Core.compareToday({ ...common, evening: eveP }) : cmp;
 
   // the forecast for today as it stood at 20:00 yesterday, through the same scoring as the main page
-  const scoreArgs = { sun: ok(sun), arpav: ok(arpEve), load: loadType, setup, lat: place.lat, stesa, stesaDate: today };
+  const scoreArgs = { sun: ok(sun), arpav: ok(arpEve), load: loadType, setup: cs, lat: place.lat, stesa, stesaDate: today };
   const eveDay = eveP ? Core.analyse({ ...scoreArgs, det: eveP, now: Core.localToUTC(ieri, Core.EVENING_HOUR) }).days[1] : null;
 
   // the server's evening check for today (issued yesterday at 20:00), in this place's history
@@ -121,7 +122,7 @@ function saveEsito(date, c, obs, place) {
   if (old && old.until > c.drying.obs.until) return;
   hist.set(date, 'esito', { at: new Date().toISOString(), station: obs.pick.main.id, until: c.drying.obs.until,
     dryFrac: round2(c.drying.obs.dryFrac), dryAt: round2(c.drying.obs.dryAt), rain: round2(c.rain?.obs),
-    biasT: round2(c.stats.T?.eve?.bias), biasRH: round2(c.stats.RH?.eve?.bias), load: loadType }, place);
+    biasT: round2(c.stats.T?.eve?.bias), biasRH: round2(c.stats.RH?.eve?.bias), load: loadType, ...(orizzonte.at(place) ? { oriz: true } : {}) }, place);
 }
 
 function renderDay(ctx, c, info) {
@@ -196,6 +197,10 @@ function renderSummary(c, { obs, eve, arpav, missing = [] }, ctx) {
 }
 
 // ---------------- drying with the observed weather ----------------
+// Only whether obstacles were measured and used (records computed with them carry oriz: true), never the sky mask:
+// the file may end up in a public repository for the calibration, and a skyline is enough to recognise a place.
+function hzExport() { const o = orizzonte.get(); return o ? { data: o.data, attivo: o.attivo !== false } : null; }
+
 function renderDrying(c, ctx) {
   const box = $(`#${ctx.ids.drying}`);
   const d = c.drying;
@@ -211,7 +216,7 @@ function renderDrying(c, ctx) {
   const until = d.obs.until;
   box.replaceChildren(...kids(
     el('h2', {}, ctx.laundry),
-    el('p', { class: 'muted small' }, `${L.label} (${L.desc}), ${S.label.toLowerCase()}, steso alle ${fmtH(c.window.start)}.`,
+    el('p', { class: 'muted small' }, `${L.label} (${L.desc}), ${S.label.toLowerCase()}${c.oriz ? ' con gli ostacoli misurati' : ''}, steso alle ${fmtH(c.window.start)}.`,
       !c.sunObs ? ' La stazione non misura il sole: per quello si usa la previsione più recente.' : ''),
     line('obs', 'Con il meteo osservato'),
     line('eve', `Secondo la ${ctx.eveLong}`),
@@ -376,7 +381,9 @@ function renderHistory(place) {
     box.append(el('p', { class: 'muted' }, 'Ancora vuoto. Ogni sera in cui domani è il giorno migliore, l’app salva la verifica (per le località archiviate anche quella automatica delle 20); qui la vedrai accanto all’asciugatura calcolata col meteo osservato.'));
   } else {
     const rows = dates.map(d => {
-      const s = all[d].auto20 || all[d].serale, e = all[d].esito;
+      // the check computed with the same obstacles as the outcome (the server's never has those measured on the phone)
+      const e = all[d].esito, same = c => c && !!c.oriz === !!e?.oriz;
+      const s = [all[d].auto20, all[d].serale].find(same) || all[d].auto20 || all[d].serale;
       const morning = (all[d].snaps || []).find(x => x.d === 0 && Core.nowHourFloat(new Date(x.at)) < 11);   // ora italiana
       return el('tr', {}, el('td', {}, dateShort(d)),
         el('td', {}, s ? `${s.score} · ${s.rel}` : '–'),
@@ -395,7 +402,7 @@ function renderHistory(place) {
 function exportHistory() {
   // versione 2: uno storico per località (luoghi), come in bucato.storico; luogo = la località dell'app
   const data = { app: 'bucato', versione: 2, esportato: new Date().toISOString(), luogo: { nome: loc.name, lat: round2(loc.lat), lon: round2(loc.lon) },
-    setup, carico: loadType, luoghi: hist.places() };
+    setup, carico: loadType, luoghi: hist.places(), orizzonte: hzExport() };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = el('a', { href: URL.createObjectURL(blob), download: `bucato-storico-${Core.todayYMD()}.json` });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
