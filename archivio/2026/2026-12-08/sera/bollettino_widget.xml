@@ -1,0 +1,715 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bulletin date="2026-12-07" time="13:00">
+<data_aggiornamento date="07/12 alle 16.00" />
+<meteograms>
+<meteogram zoneid="1" name="Dolomiti Nord-Est">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="2000" min="" max="0" />
+          <temp meters="3000" min="" max="-7" />
+					<sky img="a1.png">Perlopi&#249; sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="2000" min="0" max="2" />
+          <temp meters="3000" min="-5" max="-4" />
+					<sky img="a3.png">Nubi in aumento</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="2000" min="0" max="2" />
+          <temp meters="3000" min="-5" max="-4" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="2000" min="-2" max="0" />
+          <temp meters="3000" min="-8" max="-7" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="10%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="2000" min="-2" max="0" />
+          <temp meters="3000" min="-8" max="-7" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="30%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="20%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="10%">Qualche fiocco di neve</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="2" name="Dolomiti Sud-Ovest">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="2000" min="" max="0" />
+          <temp meters="3000" min="" max="-7" />
+					<sky img="a1.png">Perlopi&#249; sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="2000" min="0" max="2" />
+          <temp meters="3000" min="-5" max="-4" />
+					<sky img="a3.png">Nubi in aumento</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="2000" min="0" max="2" />
+          <temp meters="3000" min="-5" max="-4" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="2000" min="-2" max="0" />
+          <temp meters="3000" min="-8" max="-7" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="10%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="2000" min="-2" max="0" />
+          <temp meters="3000" min="-8" max="-7" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="30%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="20%">Qualche fiocco di neve</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="10%">Qualche fiocco di neve</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="3" name="Belluno e Prealpi orientali">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="1500" min="" max="3" />
+          <temp meters="2000" min="" max="3" />
+					<sky img="a1.png">Perlopi&#249; sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Nubi in aumento</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a2.png">Poco nuvol.</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="a2.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="a2.png">Poco nuvoloso</sky>
+         <rain perc="10%">Generalmente assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="4" name="Prealpi centrali">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="1500" min="" max="3" />
+          <temp meters="2000" min="" max="3" />
+					<sky img="a1.png">Perlopi&#249; sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Nubi in aumento</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a2.png">Poco nuvol.</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="a2.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="a2.png">Poco nuvoloso</sky>
+         <rain perc="10%">Generalmente assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="5" name="Pedemontana orientale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="10/12" />
+					<sky img="a1.png">Sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="6" name="Treviso e pianura orientale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="10/12" />
+					<sky img="a1.png">Sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="7" name="Veneziano orientale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="10/12" />
+					<sky img="a1.png">Sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="8" name="Prealpi occidentali">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="1500" min="" max="3" />
+          <temp meters="2000" min="" max="3" />
+					<sky img="a1.png">Perlopi&#249; sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Nubi in aumento</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="1500" min="2" max="4" />
+          <temp meters="2000" min="1" max="4" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a3.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="1500" min="1" max="2" />
+          <temp meters="2000" min="0" max="2" />
+					<sky img="a2.png">Poco nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="a2.png">Variabile</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="a2.png">Poco nuvoloso</sky>
+         <rain perc="10%">Generalmente assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="9" name="Vicenza e pedemontana">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="10" name="Padova e pianura centrale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="11" name="Venezia e laguna">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="12" name="Delta del Po">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="13" name="Rovigo e pianura meridionale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="8/10" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="14" name="Verona e pedemontana">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="15" name="Area del Garda">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="a1.png">Sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="5/7" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="5/7" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="5/7" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="5/7" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="16" name="Litorale nord">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="10/12" />
+					<sky img="a1.png">Sereno</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-3/-1" max="4/6" />
+					<sky img="a3.png">Parzialmente nuvoloso</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="17" name="Litorale centrale">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="9/11" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+<meteogram zoneid="18" name="Litorale sud">
+ <days>
+				<day date="2026-12-07" time="pm">
+          <temp meters="" min="" max="8/10" />
+					<sky img="f1.png">Nebbie di sera</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-08" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="am">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-09" time="pm">
+          <temp meters="" min="-2/0" max="4/6" />
+					<sky img="f3.png">Parzialmente nuvoloso con foschie/nebbie notturne</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-10" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+				<day date="2026-12-11" time="all">
+					<sky img="f3.png">Variabile con foschie/nebbie nelle ore pi&#249; fredde</sky>
+         <rain perc="0%">Assenti</rain>
+				</day>
+ </days>
+</meteogram>
+
+</meteograms>
+</bulletin>
