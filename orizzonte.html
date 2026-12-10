@@ -31,6 +31,9 @@
         <li>Vai dove stendi e tieni il telefono <b>in verticale, all’altezza dei panni</b>.</li>
         <li>Ruota lentamente su te stesso inquadrando il <b>bordo tra il cielo e gli ostacoli</b>. Sullo schermo vedi
           l’arco del sole di oggi e quelli di giugno e dicembre: capisci subito che cosa gli fa ombra.</li>
+        <li>Se lo stendino vede solo una parte attorno (un muro di lato, lo spigolo del balcone), segna il <b>campo visivo</b>:
+          punta il mirino sul bordo del muro e premi <b>Inizio campo</b>, ruota fino al bordo opposto e premi <b>Fine campo</b>.
+          Fuori dal campo l’app mette un muro e non serve inquadrarlo.</li>
         <li>Quando la barra in alto è verde su tutto il tratto giallo (il percorso del sole), premi <b>Fine</b>. Basta meno di un minuto.</li>
         <li>Se il sole è in vista, inquadralo per un attimo: serve a correggere la bussola, che le ringhiere di ferro disturbano.
           Guarda lo schermo, non il sole.</li>
@@ -53,8 +56,8 @@
       <summary>Come funziona la misura</summary>
       <h4>Dove guarda il telefono</h4>
       <p>I sensori di orientamento danno, a ogni fotogramma, la rotazione del telefono rispetto al nord e alla verticale. Con
-        il campo visivo della fotocamera, ogni punto dell’immagine diventa una direzione nel cielo: azimut (da nord, in senso
-        orario) ed elevazione. Il campo visivo parte da un valore tipico e si tara da solo mentre ruoti: l’immagine scorre di
+        l’angolo di ripresa della fotocamera, ogni punto dell’immagine diventa una direzione nel cielo: azimut (da nord, in senso
+        orario) ed elevazione. L’angolo di ripresa parte da un valore tipico e si tara da solo mentre ruoti: l’immagine scorre di
         tanti punti quanti ne prevede la rotazione misurata dai sensori. Al nord magnetico della bussola si aggiunge la
         declinazione (circa 4° in Veneto). Se il sole entra nell’inquadratura, la sua posizione vera (dall’ora e dal luogo)
         corregge la bussola, anche quando una ringhiera o il cemento armato la fanno sbagliare di parecchi gradi.</p>
@@ -74,7 +77,14 @@
       <p>Sotto il grafico puoi vedere la foto panoramica, con la linea azzurra del profilo misurato. Con «Correggi a mano»
         il pennello <i>Profilo</i> sposta il bordo degli ostacoli (sotto pieno, sopra cielo); <i>Albero rado</i> e
         <i>Albero fitto</i> segnano una chioma che lascia passare circa metà o un decimo del sole diretto; <i>Cielo</i>
-        toglie un ostacolo sbagliato. Prima il profilo, poi gli alberi: il profilo cancella quello che c’è sopra.</p>
+        toglie un ostacolo sbagliato; <i>Perde le foglie</i> segna un albero che d’inverno resta spoglio: da dicembre a marzo
+        lascia passare circa metà del sole, da maggio a ottobre circa un decimo, e cambia poco a poco ad aprile e a novembre.
+        Prima il profilo, poi gli alberi: il profilo cancella quello che c’è sopra.</p>
+      <h4>Campo visivo</h4>
+      <p>Con <i>Inizio campo</i> e <i>Fine campo</i> segni i due bordi di quello che lo stendino vede: il campo è quello che percorri
+        ruotando dall’uno all’altro, verso destra o verso sinistra. Fuori, a ogni altezza, l’app mette un ostacolo pieno (un muro)
+        e la barra in alto lo mostra in grigio. Se premi Fine senza aver segnato la fine del campo, vale la direzione in cui punti
+        in quel momento. Senza segnare nulla si misura tutto il percorso del sole.</p>
     </details>
   </main>
 
@@ -91,6 +101,7 @@
     <div class="hz-btns">
       <button id="annulla" type="button" class="hz-btn">Annulla</button>
       <button id="riprendi" type="button" class="hz-btn" hidden>Riprendi</button>
+      <button id="campo" type="button" class="hz-btn hz-campo">Inizio campo</button>
       <button id="fine" type="button" class="hz-btn">Fine</button>
     </div>
   </section>

@@ -307,6 +307,55 @@ const W = 72, H = 96, F_TRUE = O.fuocoDa(W, H, 70);                 // la fotoca
   check('albero davanti al sole: rado ≈ metà, fitto ≈ un decimo', Math.abs(visR - 5 / 9) < 0.05 && Math.abs(visF - 1 / 9) < 0.05, `${f1(visR * 100)}% / ${f1(visF * 100)}%`);
 }
 
+// ---------------- albero che perde le foglie ----------------
+{
+  const N = Core.HZ_NAZ * Core.HZ_NEL;
+  const lc = d => Core.leafCover(d);
+  check('foglie: spoglio dicembre–marzo, pieno maggio–ottobre, a metà a metà aprile e metà novembre',
+    lc('2027-01-15') === 0 && lc('2027-03-31') === 0 && Math.abs(lc('2027-04-16') - 0.5) < 0.04 && lc('2027-05-01') === 1 && lc('2027-10-31') === 1
+    && Math.abs(lc('2027-11-16') - 0.5) < 0.04 && lc('2027-12-01') === 0, ['01-15', '04-16', '07-01', '11-16'].map(d => f1(lc(`2027-${d}`))).join(' '));
+  const cells = new Float32Array(N).fill(1);
+  O.dipingi(cells, 180, 20, O.ALBERO.caduco, 6);
+  const str = Core.encodeHorizon(cells), hz = Core.decodeHorizon(str);
+  check('caduco: salvato come "f" e riletto', /f/.test(str) && hz && hz.deciduous > 0 && hz.cells.some(v => v === Core.HZ_DECIDUOUS) && Core.encodeHorizon(hz.cells) === str);
+  check('maschera con caratteri estranei: rifiutata', Core.decodeHorizon(str.replace('f', 'x')) === null);
+  check('caduco: rado d’inverno, fitto d’estate, medio senza data',
+    Math.abs(Core.horizonAt(hz, 20, 180, '2027-01-10') - 5 / 9) < 1e-6 && Math.abs(Core.horizonAt(hz, 20, 180, '2027-07-10') - 1 / 9) < 1e-6
+    && Core.horizonAt(hz, 20, 180) > 1 / 9 && Core.horizonAt(hz, 20, 180) < 5 / 9);
+  // tutto il cielo di caducifoglie: il sole diretto passa per metà a dicembre, per un decimo a giugno
+  const all = Core.decodeHorizon(Core.encodeHorizon(new Float32Array(N).fill(Core.HZ_DECIDUOUS)));
+  const visAt = d => { const st = Core.sunTimes(d, LAT, LON); return Core.sunVisibility(all, d, Math.floor(st.solarNoon), LAT, st.solarNoon); };
+  check('caduco: sole diretto ≈ 56% a dicembre, ≈ 11% a giugno', Math.abs(visAt('2026-12-21') - 5 / 9) < 1e-3 && Math.abs(visAt('2027-06-21') - 1 / 9) < 1e-3,
+    `${f1(visAt('2026-12-21') * 100)}% / ${f1(visAt('2027-06-21') * 100)}%`);
+  const sp = d => { const st = Core.sunTimes(d, LAT, LON); return Core.directSunSpans({ hz: all, date: d, lat: LAT, solarNoon: st.solarNoon, start: 10, end: 14, setup: { site: 'aperto' } }); };
+  check('caduco: d’inverno sole in parte, d’estate ombra', sp('2026-12-21').filtrato > 3.9 && sp('2027-06-21').filtrato === 0 && sp('2027-06-21').sole === 0);
+  const jan = Core.horizonForDate(all, '2027-01-10'), jul = Core.horizonForDate(all, '2027-07-10');
+  check('horizonForDate: senza caducifoglie, con i valori della stagione, memorizzato',
+    !jan.deciduous && Math.abs(jan.cells[0] - 5 / 9) < 1e-6 && Math.abs(jul.cells[0] - 1 / 9) < 1e-6 && Core.horizonForDate(all, '2027-01-20') === jan
+    && Core.horizonForDate(hz.deciduous ? Core.decodeHorizon('0'.repeat(N)) : null, '2027-01-10').deciduous === 0);
+  const skyJan = Core.horizonSky(jan, 'aperto', null), skyJul = Core.horizonSky(jul, 'aperto', null), skyMean = Core.horizonSky(all, 'aperto', null);
+  check('caduco: d’estate meno cielo visibile che d’inverno, senza data in mezzo', skyJul < skyMean && skyMean < skyJan, `${f1(skyJan * 100)} / ${f1(skyMean * 100)} / ${f1(skyJul * 100)}%`);
+}
+
+// ---------------- campo visivo segnato ----------------
+{
+  const N = Core.HZ_NAZ * Core.HZ_NEL;
+  // si parte a 120° e si ruota verso destra fino a 250°; oppure da 250° verso sinistra fino a 120°: stesso campo
+  const dx = O.campoDa({ az: 120, giro: 1000 }, { az: 250, giro: 1130 }), sx = O.campoDa({ az: 250, giro: 50 }, { az: 120, giro: -80 });
+  check('campo: verso destra e verso sinistra danno lo stesso campo', dx.da === 120 && dx.amp === 130 && sx.da === 120 && sx.amp === 130);
+  // attraverso il nord: da 300° a 40° verso destra
+  const nord = O.campoDa({ az: 300, giro: 300 }, { az: 40, giro: 400 });
+  check('campo: anche a cavallo del nord', nord.da === 300 && nord.amp === 100 && O.nelCampo(nord, 10) && O.nelCampo(nord, 350) && !O.nelCampo(nord, 180));
+  // più di mezzo giro: il verso conta (da 100° verso destra per 220° arriva a 320°)
+  const largo = O.campoDa({ az: 100, giro: 0 }, { az: 320, giro: 220 });
+  check('campo: più largo di mezzo giro', O.nelCampo(largo, 200) && O.nelCampo(largo, 310) && !O.nelCampo(largo, 340) && !O.nelCampo(largo, 60));
+  check('campo: quasi un giro intero = nessun muro', O.campoDa({ az: 0, giro: 0 }, { az: 355, giro: 355 }) === null);
+  const cells = O.chiudiCampo(new Float32Array(N).fill(1), dx), hz = Core.decodeHorizon(Core.encodeHorizon(cells));
+  check('fuori dal campo un muro a ogni altezza, dentro invariato', Core.horizonAt(hz, 5, 100) === 0 && Core.horizonAt(hz, 80, 300) === 0 && Core.horizonAt(hz, 5, 180) === 1 && Core.horizonAt(hz, 40, 125) === 1);
+  const sec = O.settoreSole({ lat: LAT, lon: LON, setup: { site: 'aperto' } }), secC = O.settoreNelCampo(sec, dx);
+  check('settore del sole ristretto al campo', secC[180] && !secC[100] && !secC[280] && sec[100] && sec[280]);
+}
+
 // ---------------- riservatezza: il codice della misura non trasforma in file né invia immagini ----------------
 // La foto panoramica (scelta dell'utente) è a bassa risoluzione e resta nel localStorage del telefono, in una chiave
 // a parte che non entra nella configurazione per GitHub.

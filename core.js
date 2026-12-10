@@ -246,7 +246,9 @@ const Core = (() => {
   // A sky mask on an angular grid of HZ_STEP° of compass azimuth × HZ_STEP° of elevation (0–90°). Each cell holds the
   // share of sky seen there: 0 = solid obstacle, 1 = open sky, in between = the gaps in a tree crown; NaN = not
   // measured (treated as open: the site's own rules still apply there). Kept as a string, one character per cell,
-  // azimuth-major: '0'–'9' = share × 9 rounded, '.' = not measured. With setup.horizon (from decodeHorizon):
+  // azimuth-major: '0'–'9' = share × 9 rounded, '.' = not measured, 'f' = a tree that loses its leaves (marked by hand:
+  // HZ_TREE.bare from December to March, HZ_TREE.leafy from May to October, changing through April and November;
+  // HZ_DECIDUOUS in the decoded cells). With setup.horizon (from decodeHorizon):
   //  - the direct beam is scaled by the sky share along the sun's path within each hour (sunAt → o.vis);
   //  - diffuse light and the infrared loss scale with the sky seen, relative to the same site with nothing around
   //    (horizonSky), and in a garden the measured mask replaces the "house" rule (the house is in the mask);
@@ -255,26 +257,56 @@ const Core = (() => {
   // Diffuse light reflected by the obstacles toward the rack, as a share of the sky they hide: walls and crowns of
   // albedo ≈ 0.2 lit by about half the sky (urban radiation models, e.g. SOLWEIG, use wall albedo 0.20).
   const OBST_REFL = 0.1;
+  // Trees marked by hand (sky share for the direct beam): a light or bare crown lets about half the sun through, a full
+  // one about a tenth. Multiples of 1/9, the precision of the stored mask.
+  const HZ_TREE = { bare: 5 / 9, leafy: 1 / 9 }, HZ_DECIDUOUS = -1;
+  // Leaf cover of deciduous trees in the Veneto plain (0 bare – 1 full): bare December–March, leaves come out in April,
+  // full May–October, they fall in November.
+  function leafCover(ymd) {
+    const [y, m, d] = ymd.split('-').map(Number), t = Date.UTC(y, m - 1, d), D = (mm, dd) => Date.UTC(y, mm - 1, dd);
+    if (t < D(4, 1) || t >= D(12, 1)) return 0;
+    if (t < D(5, 1)) return (t - D(4, 1)) / (D(5, 1) - D(4, 1));
+    if (t < D(11, 1)) return 1;
+    return (D(12, 1) - t) / (D(12, 1) - D(11, 1));
+  }
+  // Sky share of a deciduous cell on date ymd; without a date, the yearly mean (leaves for ≈ 214 days of 365).
+  const deciduousValue = ymd => HZ_TREE.bare + (HZ_TREE.leafy - HZ_TREE.bare) * (ymd ? leafCover(ymd) : 214 / 365);
   function encodeHorizon(cells) {
     let s = '';
     for (let i = 0; i < HZ_NAZ * HZ_NEL; i++) {
       const v = cells[i];
-      s += Number.isFinite(v) ? String(Math.round(clamp(v, 0, 1) * 9)) : '.';
+      s += v === HZ_DECIDUOUS ? 'f' : Number.isFinite(v) ? String(Math.round(clamp(v, 0, 1) * 9)) : '.';
     }
     return s;
   }
   function decodeHorizon(str) {
-    if (typeof str !== 'string' || str.length !== HZ_NAZ * HZ_NEL || /[^0-9.]/.test(str)) return null;
+    if (typeof str !== 'string' || str.length !== HZ_NAZ * HZ_NEL || /[^0-9.f]/.test(str)) return null;
     const cells = new Float32Array(str.length);
-    for (let i = 0; i < str.length; i++) cells[i] = str[i] === '.' ? NaN : Number(str[i]) / 9;
-    return { cells, memo: {} };
+    let deciduous = 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str[i];
+      cells[i] = c === '.' ? NaN : c === 'f' ? (deciduous++, HZ_DECIDUOUS) : Number(c) / 9;
+    }
+    return { cells, memo: {}, deciduous };
   }
-  // Sky share at (el, az): the cell it falls in; 0 below the horizon; null where not measured.
-  function horizonAt(hz, el, az) {
+  // The same horizon with the deciduous trees as they are on date ymd (memoised per leaf level): for the calculations
+  // of a few days around a date, diffuse light included. Without deciduous cells, hz itself.
+  function horizonForDate(hz, ymd) {
+    if (!hz || !hz.deciduous) return hz;
+    const lvl = Math.round(leafCover(ymd) * 20), key = `leaf${lvl}`;
+    if (!hz.memo[key]) {
+      const v = HZ_TREE.bare + (HZ_TREE.leafy - HZ_TREE.bare) * lvl / 20;
+      hz.memo[key] = { cells: hz.cells.map(x => (x === HZ_DECIDUOUS ? v : x)), memo: {}, deciduous: 0 };
+    }
+    return hz.memo[key];
+  }
+  // Sky share at (el, az): the cell it falls in; 0 below the horizon; null where not measured. Deciduous trees as on
+  // date ymd (yearly mean without a date).
+  function horizonAt(hz, el, az, ymd = null) {
     if (!(el >= 0)) return 0;
     const i = Math.floor((((az % 360) + 360) % 360) / HZ_STEP) % HZ_NAZ, j = Math.min(HZ_NEL - 1, Math.floor(el / HZ_STEP));
     const v = hz.cells[i * HZ_NEL + j];
-    return Number.isNaN(v) ? null : v;
+    return Number.isNaN(v) ? null : v === HZ_DECIDUOUS ? deciduousValue(ymd) : v;
   }
   // Share of the direct beam that reaches the rack in the hour [H, H+1): the sky share at the sun's position every
   // 10 minutes (1 where not measured), averaged over the moments with the sun above the horizon.
@@ -283,7 +315,7 @@ const Core = (() => {
     for (let i = 0; i < n; i++) {
       const { el, az } = solarPos(ymd, H + (i + 0.5) / n, lat, solarNoon);
       if (el <= 0) continue;
-      s += horizonAt(hz, el, az) ?? 1; k++;
+      s += horizonAt(hz, el, az, ymd) ?? 1; k++;
     }
     return k ? s / k : 1;
   }
@@ -296,7 +328,8 @@ const Core = (() => {
   // cos²(elevation): one cos for the solid angle, one for the incidence (averaged over the sheet's orientation). On a
   // balcony that faces a known way only the half in front counts, × cos(Δaz), and only below the balcony above
   // (site.cutoff): the site's own sky factor already accounts for the wall behind and the slab above. Measured cells
-  // only; 1 when none. Memoised in the decoded horizon.
+  // only; 1 when none; deciduous trees at their yearly mean (horizonForDate first for a given season). Memoised in the
+  // decoded horizon.
   function horizonSky(hz, siteKey, facing) {
     const key = `${siteKey}|${facing}`;
     if (hz.memo[key] != null) return hz.memo[key];
@@ -308,7 +341,7 @@ const Core = (() => {
       for (let j = 0; j < HZ_NEL; j++) {
         const el = (j + 0.5) * HZ_STEP;
         if (site.facade && el > site.cutoff) break;
-        const v = hz.cells[i * HZ_NEL + j];
+        const v0 = hz.cells[i * HZ_NEL + j], v = v0 === HZ_DECIDUOUS ? deciduousValue(null) : v0;
         if (Number.isNaN(v)) continue;
         const w = wa * Math.cos(el * RAD) ** 2;
         num += w * v; den += w;
@@ -450,7 +483,7 @@ const Core = (() => {
     for (let i = 0; i < n; i++) {
       const t = start + i / 12;
       const { el, az } = solarPos(date, t + 1 / 24, lat, solarNoon);
-      const v = directOnSheet(1000, el, az, site, setup.facing, !!hz) > 0 ? (hz ? horizonAt(hz, el, az) ?? 1 : 1) : 0;
+      const v = directOnSheet(1000, el, az, site, setup.facing, !!hz) > 0 ? (hz ? horizonAt(hz, el, az, date) ?? 1 : 1) : 0;
       const kind = v >= 0.7 ? 'sole' : v >= 0.15 ? 'filtrato' : null;
       if (!kind) continue;
       if (kind === 'sole') sole += 1 / 12; else filtrato += 1 / 12;
@@ -1234,7 +1267,8 @@ function analyse({ det, ens, prev, sun, arpav, load = 'misto', setup = {}, lat =
   return { TZ, MODELS, PREV_MODELS, PREV_VARS, ENSEMBLES, ENS_MODELS, HOURLY_VARS, ENS_FULL_VARS, ZONES, DAYS,
     LOADS, FIBRES, SITES, SPACINGS, FACINGS, RPMS, DEFAULT_SETUP, RUN_SCHEDULE, EVENING_HOUR, HANG_GRACE_H, OBS_VARS,
     nearestZone, arpavZone, dayWindow, todayYMD, addDays, nowHourFloat, scoreOf, observedDay, dryingNow, parseArpav, italianDateToYMD, esWater, esIce, RMC, emc, solarPos, windExposure, fabricFluxes, dryingRate, dryingCurve, estimateDryHours,
-    sunTimes, sunDaily, HZ_STEP, HZ_NAZ, HZ_NEL, encodeHorizon, decodeHorizon, horizonAt, sunVisibility, sunAt, horizonSky, diffuseFraction, directSunSpans,
+    sunTimes, sunDaily, HZ_STEP, HZ_NAZ, HZ_NEL, HZ_TREE, HZ_DECIDUOUS, leafCover, deciduousValue, encodeHorizon, decodeHorizon, horizonForDate,
+    horizonAt, sunVisibility, sunAt, horizonSky, diffuseFraction, directSunSpans,
     parseDeterministic, parseEnsemble, parsePrevious, parseEnsembleFull, analyse, verdict, verdictCause,
     localToUTC, runAvailableAt, isoRun, mergeRuns, stationDistance, windTo10m, obsByHour, detMean,
     compareToday, eveningCheck, category, YESTERDAY_UNTIL, showYesterday };

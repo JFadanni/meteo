@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v20';
+const VERSIONE = 'v21';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -83,8 +83,9 @@ const orizzonte = {
   // the measured horizon for place p ({ lat, lon }), if in use and measured within HZ_RADIUS_KM; else null
   at(p) { const o = this.get(); return o && o.attivo !== false && p && this.distKm(o, p) <= HZ_RADIUS_KM ? o.hz : null; },
 };
-// The setup for the calculations at place p: with the measured horizon where it applies.
-const calcSetup = p => { const hz = orizzonte.at(p); return hz ? { ...setup, horizon: hz } : setup; };
+// The setup for the calculations at place p: with the measured horizon where it applies, deciduous trees as they are
+// today (the forecast covers only a few days).
+const calcSetup = p => { const hz = orizzonte.at(p); return hz ? { ...setup, horizon: Core.horizonForDate(hz, Core.todayYMD()) } : setup; };
 
 // ---------------- fetching ----------------
 async function getJSON(url, cached = false) {

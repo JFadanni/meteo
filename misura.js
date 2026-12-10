@@ -79,8 +79,10 @@ async function startScan() {
     W: 0, H: 0, f: 0, fov0: savedFov(), fCamp: [], solCamp: [], frames: [], acc: O.nuovoAccumulo(),
     sec: O.settoreSole({ lat: loc.lat, lon: loc.lon, setup, anno: YEAR }), sens: null, absMode: null,
     decl: O.declinazione(loc.lon, YEAR), prev: null, recent: [], sensHist: [], tLast: 0, sole: null, corrSunUsed: 0, n: { tot: 0, ok: 0 },
+    campo: { stato: 0 }, giro: null, lastRaw: null, headRaw: null,
   };
   $('#scanner').hidden = false;
+  aggiornaCampo(sc);
   $('#fine').disabled = true;
   document.body.classList.add('hz-scanning');
   // dove sei: i percorsi del sole e la declinazione dipendono dal luogo. Prima della fotocamera, così le due richieste di
@@ -114,6 +116,7 @@ function applyPosition(c) {
 async function startMedia() {
   const sc = scan;
   $('#riprendi').hidden = true;
+  $('#campo').hidden = false;
   hint('Avvio della fotocamera…');
   try {
     sc.stream = await navigator.mediaDevices.getUserMedia({ audio: false,
@@ -195,6 +198,33 @@ const corrBase = sc => (sc.absMode ? sc.decl : 0);
 const corrSun = sc => O.correzioneSole(sc.solCamp)?.dAz ?? null;
 const corrNow = sc => corrBase(sc) + (corrSun(sc) ?? 0);
 
+// ---------- campo visivo segnato col pulsante centrale ----------
+// Primo tocco: il bordo da cui parti (dove punta il mirino); secondo: il bordo opposto, dopo aver ruotato. Fuori dal
+// campo l'app mette un muro e non chiede di inquadrarlo. I bordi si tengono nella direzione dei soli sensori, così una
+// taratura col sole arrivata dopo li sposta insieme a tutto il resto.
+function campoOra(sc, corr) {
+  if (sc.campo.stato !== 2) return null;
+  const c = O.campoDa(sc.campo.inizio, sc.campo.fine);
+  return c && { da: O.wrap360(c.da + corr), amp: c.amp };
+}
+function segnaCampo() {
+  const sc = scan;
+  if (!sc?.running || sc.headRaw == null) return;
+  const qui = { az: sc.headRaw, giro: sc.giro };
+  if (sc.campo.stato !== 1) sc.campo = { stato: 1, inizio: qui };
+  else if (Math.abs(qui.giro - sc.campo.inizio.giro) < 15) { hint('Il campo è troppo stretto: ruota fino al bordo opposto e premi di nuovo.'); return; }
+  else {
+    sc.campo = { ...sc.campo, stato: 2, fine: qui };
+    if (!O.campoDa(sc.campo.inizio, qui)) { sc.campo = { stato: 0 }; hint('Hai fatto quasi un giro intero: nessun muro, si misura tutto attorno.'); }
+  }
+  aggiornaCampo(sc);
+}
+function aggiornaCampo(sc) {
+  const b = $('#campo');
+  b.textContent = ['Inizio campo', 'Fine campo', '↺ Nuovo inizio'][sc.campo.stato];
+  b.classList.toggle('on', sc.campo.stato === 1);
+}
+
 function loop(sc) {
   if (!sc.running || scan !== sc) return;
   const v = $('#video');
@@ -233,6 +263,10 @@ function processFrame(sc, v, now, tCap) {
   sc.ctx.clearRect(0, 0, W, H);
   const cam = O.camera({ R, w: W, h: H, f: sc.f, schermo, corr: corrNow(sc) });
   const pose = O.assetto(cam);
+  // direzione del mirino dai soli sensori (senza correzioni, che possono cambiare) e rotazione cumulata, per il campo visivo
+  const raw = O.wrap360(pose.az - corrNow(sc));
+  sc.giro = sc.lastRaw == null ? raw : sc.giro + O.angDiff(raw, sc.lastRaw);
+  sc.lastRaw = sc.headRaw = raw;
   const speed = sc.prev ? O.angoloTra(sc.prev.R, R) / Math.max(0.03, (tCap - sc.prev.t) / 1000) : 0;
   sc.prev = { R, t: tCap };
 
@@ -282,14 +316,18 @@ function processFrame(sc, v, now, tCap) {
     if (seg.alto > 0.5) why = 'Inclina un po’ in su: gli ostacoli escono dall’inquadratura.';
   }
   px = null;
-  drawCoverage(sc, pose.az);
-  const cov = O.copertura(sc.acc, sc.sec, pose.az);
+  const campo = campoOra(sc, corrNow(sc)), sec = campo ? O.settoreNelCampo(sc.sec, campo) : sc.sec;
+  drawCoverage(sc, pose.az, sec, campo);
+  const cov = O.copertura(sc.acc, sec, pose.az);
   if (!why) {
     if (!sc.absMode && corrSun(sc) == null) why = 'Questo browser non dà la bussola: inquadra il sole per un attimo per orientare la misura.';
-    else if (cov.quota >= 0.97) why = 'Fatto: il percorso del sole è coperto. Premi Fine.';
+    else if (sc.campo.stato === 0 && sc.n.ok < 25) why = 'Ruota lentamente. Se un muro chiude la vista, punta il mirino sul suo bordo e premi «Inizio campo».';
+    else if (sc.campo.stato === 1) {
+      why = `Inizio del campo segnato (${Math.round(Math.abs(sc.giro - sc.campo.inizio.giro))}° fa). Ruota fino all’altro bordo e lì premi «Fine campo».`;
+    } else if (cov.quota >= 0.97) why = campo ? 'Fatto: il percorso del sole nel campo visivo è coperto. Premi Fine.' : 'Fatto: il percorso del sole è coperto. Premi Fine.';
     else if (cov.vicino != null) {
       const d = O.angDiff(cov.vicino, pose.az);
-      why = `Bene. Ruota ${d > 0 ? 'verso destra →' : '← verso sinistra'}: manca ancora il ${Math.round((1 - cov.quota) * 100)}% del percorso del sole.`;
+      why = `Bene. Ruota ${d > 0 ? 'verso destra →' : '← verso sinistra'}: manca ancora il ${Math.round((1 - cov.quota) * 100)}% del percorso del sole${campo ? ' nel campo' : ''}.`;
     }
   }
   hint(why || 'Ruota lentamente su te stesso.');
@@ -369,6 +407,16 @@ function drawOverlay(sc, cam, seg) {
     g.strokeStyle = '#facc15'; g.lineWidth = 2 * dpr;
     g.beginPath(); g.arc(sc.sole.x * k, sc.sole.y * k, 12 * dpr, 0, 2 * Math.PI); g.stroke();
   }
+  // bordi del campo visivo segnati
+  for (const [k2, label] of [['inizio', 'inizio campo'], ['fine', 'fine campo']]) {
+    const b = sc.campo[k2];
+    if (!b) continue;
+    const az = b.az + corrNow(sc);
+    g.strokeStyle = '#f472b6'; g.lineWidth = 2.5 * dpr; g.setLineDash([8 * dpr, 5 * dpr]);
+    const end = polyline(g, cam, k, Array.from({ length: 19 }, (_, i) => ({ az, el: 85 - 5 * i })));
+    g.setLineDash([]);
+    if (end) { g.fillStyle = '#f472b6'; g.font = `bold ${12 * dpr}px system-ui, sans-serif`; g.fillText(label, end.x + 5 * dpr, end.y - 8 * dpr); }
+  }
   // mirino
   g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 1.5 * dpr;
   const cx = c.width / 2, cy = c.height / 2, r = 10 * dpr;
@@ -397,17 +445,21 @@ function sunPath(date) {
   return (pathCache[date] = pts);
 }
 
-// barra di copertura: 360° da nord a nord (sud al centro), percorso del sole in giallo, misurato in verde
-function drawCoverage(sc, heading) {
+// barra di copertura: 360° da nord a nord (sud al centro), percorso del sole in giallo, misurato in verde; fuori dal
+// campo visivo segnato, grigio (muro)
+function drawCoverage(sc, heading, sec = sc.sec, campo = null) {
   const c = $('#cov'), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
   if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   const g = c.getContext('2d'), X = a => (a / 360) * c.width;
   g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, 0, c.width, c.height);
   for (let a = 0; a < 360; a++) {
-    if (sc.sec[a]) { g.fillStyle = sc.acc.cop[a] ? '#22c55e' : 'rgba(250, 204, 21, 0.55)'; g.fillRect(X(a), 0, X(1) + 0.5, c.height); }
+    if (campo && !O.nelCampo(campo, a + 0.5)) { g.fillStyle = 'rgba(100, 116, 139, 0.75)'; g.fillRect(X(a), 0, X(1) + 0.5, c.height); }
+    else if (sec[a]) { g.fillStyle = sc.acc.cop[a] ? '#22c55e' : 'rgba(250, 204, 21, 0.55)'; g.fillRect(X(a), 0, X(1) + 0.5, c.height); }
     else if (sc.acc.cop[a]) { g.fillStyle = 'rgba(34, 197, 94, 0.35)'; g.fillRect(X(a), c.height * 0.5, X(1) + 0.5, c.height * 0.5); }
   }
+  g.fillStyle = '#f472b6';
+  for (const k2 of ['inizio', 'fine']) if (sc.campo[k2]) g.fillRect(X(O.wrap360(sc.campo[k2].az + corrNow(sc))) - 1.5 * dpr, 0, 3 * dpr, c.height);
   g.fillStyle = '#fff'; g.font = `bold ${11 * dpr}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const [a, t] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'O'], [360, 'N']]) g.fillText(t, Math.min(c.width - 6 * dpr, Math.max(6 * dpr, X(a))), c.height / 2);
   if (heading != null) {
@@ -423,6 +475,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && scan?.running) {
     stopTracks(scan);
     $('#riprendi').hidden = false;
+    $('#campo').hidden = true;
     hint('Misura in pausa: la fotocamera è spenta. Riprendi o premi Fine.');
   }
 });
@@ -452,10 +505,14 @@ async function finishScan() {
   const acc = O.nuovoAccumulo();
   for (const fr of sc.frames) O.accumula(acc, O.camera({ R: fr.R, w: fr.w, h: fr.h, f, schermo: fr.schermo, corr }), fr, 1);
   if (sc.fEst) store.set(LS_FOV, Math.round(sc.fEst.fov * 10) / 10);
+  // campo visivo: se c'è solo l'inizio, la fine è dove punta il mirino premendo Fine
+  if (sc.campo.stato === 1 && sc.headRaw != null && Math.abs(sc.giro - sc.campo.inizio.giro) >= 15) sc.campo = { ...sc.campo, stato: 2, fine: { az: sc.headRaw, giro: sc.giro } };
+  const campo = campoOra(sc, corr);
   draft = {
-    cells: O.maschera(acc), data: today, corr: Math.round(corr * 10) / 10, fov: Math.round(O.fovDa(sc.W, sc.H, f) * 10) / 10,
+    cells: O.chiudiCampo(O.maschera(acc), campo), data: today, corr: Math.round(corr * 10) / 10, fov: Math.round(O.fovDa(sc.W, sc.H, f) * 10) / 10,
     bussola: sc.absMode ? (cs != null ? 'bussola+sole' : 'bussola') : 'sole', sole: cs != null ? Math.round(cs * 10) / 10 : null,
-    copertura: Math.round(O.copertura(acc, sc.sec).quota * 100) / 100, fovTarato: !!sc.fEst,
+    copertura: Math.round(O.copertura(acc, campo ? O.settoreNelCampo(sc.sec, campo) : sc.sec).quota * 100) / 100, fovTarato: !!sc.fEst,
+    campo: campo && { da: Math.round(campo.da), amp: Math.round(campo.amp) },
     foto: O.foto(sc.frames, { f, corr }),
   };
   sc.frames = null;                                      // i fotogrammi piccoli non servono più
@@ -471,7 +528,7 @@ function current() {
   if (draft) return { ...draft, saved: false };
   const o = orizzonte.get();
   return o ? { cells: Float32Array.from(o.hz.cells), data: o.data, corr: o.corr, fov: o.fov, bussola: o.bussola, sole: o.sole ?? null,
-    copertura: o.copertura, attivo: o.attivo !== false, nome: o.nome, lat: o.lat, lon: o.lon, saved: true, foto: fotoSalvata() } : null;
+    copertura: o.copertura, attivo: o.attivo !== false, nome: o.nome, lat: o.lat, lon: o.lon, saved: true, foto: fotoSalvata(), campo: o.campo || null } : null;
 }
 
 function showIntro() {
@@ -505,7 +562,8 @@ function showResult() {
   box.replaceChildren(...kids(
     el('h2', {}, r.saved ? 'Ostacoli misurati' : 'Risultato della misura'),
     el('p', { class: 'muted small' }, `${r.saved ? 'Misurati il' : 'Misura del'} ${dateIt(r.data)} a ${where} · ${bussola}` +
-      (r.fov ? ` · campo visivo ${fmt1(r.fov)}°` : '')),
+      (r.fov ? ` · angolo della fotocamera ${fmt1(r.fov)}°` : '') +
+      (r.campo ? ` · campo visivo da ${dirName(r.campo.da)} a ${dirName(r.campo.da + r.campo.amp)} (${r.campo.amp}°), fuori un muro` : '')),
     far ? el('p', { class: 'ev-note' }, `⚠ Questa misura è di ${r.nome}, a ${Math.round(orizzonte.distKm(r, loc))} km dalla località dell’app (${loc.name}): qui non viene usata.`) : null,
     r.saved && !r.attivo ? el('p', { class: 'ev-note' }, 'Non usata nei calcoli (l’hai disattivata).') : null,
     fotoBox ? el('label', { class: 'hz-toggle hz-foto-toggle' }, fotoBox, ' 📷 Mostra la foto di quello che ha visto la fotocamera') : null,
@@ -516,6 +574,7 @@ function showResult() {
     el('div', { class: 'hz-chart-wrap' }, chart),
     el('div', { class: 'hz-legend2 small muted' },
       el('span', {}, el('i', { class: 'lg-obst' }), 'ostacoli'), el('span', {}, el('i', { class: 'lg-tree' }), 'in parte (alberi, bordi)'),
+      hz.deciduous ? el('span', {}, el('i', { class: 'lg-cad' }), 'perde le foglie (com’è oggi)') : null,
       ft ? el('span', {}, el('i', { class: 'lg-line' }), 'profilo') : null,
       el('span', {}, el('i', { class: 'lg-unk' }), 'non misurato'), el('span', {}, el('i', { class: 'lg-sun' }), 'sole oggi (ore)'),
       el('span', {}, el('i', { class: 'lg-sun2' }), '21 giu, mar, dic')),
@@ -572,11 +631,13 @@ function showResult() {
   }
 }
 const fmt1 = x => (Number.isFinite(x) ? x.toFixed(1).replace('.', ',').replace('-', '−') : '–');
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+const dirName = az => `${DIRS[Math.round(O.wrap360(az) / 22.5) % 16]} ${Math.round(O.wrap360(az))}°`;
 const strip = o => { const { hz, ...rest } = o; return rest; };
 
 function save() {
   orizzonte.set({ v: 1, data: draft.data, lat: loc.lat, lon: loc.lon, nome: loc.name, cielo: Core.encodeHorizon(draft.cells), attivo: true,
-    bussola: draft.bussola, sole: draft.sole, corr: draft.corr, fov: draft.fov, copertura: draft.copertura });
+    bussola: draft.bussola, sole: draft.sole, corr: draft.corr, fov: draft.fov, copertura: draft.copertura, campo: draft.campo || null });
   let msg = 'Salvato: le previsioni ora tengono conto degli ostacoli.';
   if (draft.foto && tieniFoto) { if (!salvaFoto(draft.foto)) msg += ' La foto non è stata conservata: la memoria del browser è piena.'; }
   else eliminaFoto();                                   // quella vecchia era di un'altra misura
@@ -591,6 +652,8 @@ const BRUSHES = [
     'Fai prima il profilo e poi gli alberi: il profilo cancella quello che c’è sopra.'],
   ['rado', '🌳 Albero rado', 'Passa il dito sopra la chioma: lascia passare circa metà del sole (albero spoglio d’inverno, chioma leggera).'],
   ['fitto', '🌲 Albero fitto', 'Passa il dito sopra la chioma: lascia passare poco sole (sempreverde, chioma piena di foglie).'],
+  ['caduco', '🍂 Perde le foglie', 'Passa il dito sopra la chioma di un albero che d’inverno resta spoglio: da dicembre a marzo lascia passare circa metà ' +
+    'del sole, da maggio a ottobre poco; ad aprile e a novembre cambia poco a poco.'],
   ['cielo', '☁️ Cielo', 'Passa il dito dove in realtà c’è cielo: una nuvola presa per un ostacolo, un buco tra due palazzi.'],
 ];
 
@@ -650,11 +713,12 @@ function drawChart(canvas, hz, ft = null) {
     const az = G.a0 + k * S, i = Math.floor(O.wrap360(az) / S) % Core.HZ_NAZ;
     const x = G.padL + k * S * G.plotW / span, w = S * G.plotW / span + 0.6;
     for (let j = 0; j < NE && j * S < EL_MAX; j++) {
-      const v = hz.cells[i * NE + j], y = G.Y(Math.min(EL_MAX, (j + 1) * S)), hh = G.Y(j * S) - y + 0.6;
-      if (Number.isNaN(v)) { g.fillStyle = hatch; g.fillRect(x, y, w, hh); continue; }
+      const v0 = hz.cells[i * NE + j], y = G.Y(Math.min(EL_MAX, (j + 1) * S)), hh = G.Y(j * S) - y + 0.6;
+      if (Number.isNaN(v0)) { g.fillStyle = hatch; g.fillRect(x, y, w, hh); continue; }
+      const cad = v0 === Core.HZ_DECIDUOUS, v = cad ? Core.deciduousValue(today) : v0;   // albero che perde le foglie: com'è oggi
       if (v >= 0.97) continue;
       const a = ft ? 0.45 * (1 - v) : Math.min(1, (1 - v) * 1.1), o = a >= 0.95 ? 0 : 0.6;   // semitrasparenti senza sovrapporsi (niente griglia)
-      g.fillStyle = dark ? `rgba(2, 6, 23, ${a})` : `rgba(51, 65, 85, ${a})`;
+      g.fillStyle = cad ? `rgba(161, 98, 7, ${Math.max(a, 0.35)})` : dark ? `rgba(2, 6, 23, ${a})` : `rgba(51, 65, 85, ${a})`;
       g.fillRect(x, y, w - o, hh - o);
     }
   }
@@ -666,7 +730,11 @@ function drawChart(canvas, hz, ft = null) {
     for (let c = 0; c < Math.ceil(span / S); c++) {
       const i = Math.floor(O.wrap360(G.a0 + c * S) / S) % Core.HZ_NAZ;
       let top = null;
-      for (let j = NE - 1; j >= 0; j--) { const v = hz.cells[i * NE + j]; if (!Number.isNaN(v) && v <= 0.7) { top = (j + 1) * S; break; } if (!Number.isNaN(v)) top = 0; }
+      for (let j = NE - 1; j >= 0; j--) {
+        const v = hz.cells[i * NE + j];
+        if (!Number.isNaN(v) && (v <= 0.7 || v === Core.HZ_DECIDUOUS)) { top = (j + 1) * S; break; }
+        if (!Number.isNaN(v)) top = 0;
+      }
       if (top == null) { on = false; continue; }                       // colonna non misurata
       const x0 = G.padL + c * S * G.plotW / span, x1 = x0 + S * G.plotW / span, y = G.Y(Math.min(EL_MAX, top));
       if (on) g.lineTo(x0, y); else g.moveTo(x0, y);
@@ -702,7 +770,7 @@ function drawChart(canvas, hz, ft = null) {
   const tp = sunPath(today).filter(p => p.el > 0);
   for (let k = 1; k < tp.length; k++) {
     const a = tp[k - 1], b = tp[k];
-    const v = Core.horizonAt(hz, (a.el + b.el) / 2, (a.az + b.az) / 2) ?? 1;
+    const v = Core.horizonAt(hz, (a.el + b.el) / 2, (a.az + b.az) / 2, today) ?? 1;
     g.strokeStyle = v >= 0.7 ? '#eab308' : v >= 0.15 ? '#a3a3a3' : '#737373';
     g.lineWidth = v >= 0.7 ? 3.5 : 2.5;
     g.setLineDash(v >= 0.7 ? [] : v >= 0.15 ? [5, 3] : [2, 4]);
@@ -779,7 +847,7 @@ function renderSummary(box, hz) {
   };
   const t = spansOf(today, hz), t0 = spansOf(today, null);
   const list = t.spans.map(s => `${s.kind === 'sole' ? '☀' : '◐'} ${fmtHM(s.from)}–${fmtHM(s.to)}`).join(', ');
-  const sky = Core.horizonSky(hz, setup.site, setup.facing);
+  const sky = Core.horizonSky(Core.horizonForDate(hz, today), setup.site, setup.facing);
   const site = Core.SITES[setup.site];
   box.replaceChildren(
     el('p', {}, el('b', {}, 'Oggi, se è sereno: '),
@@ -802,4 +870,5 @@ $('#start').addEventListener('click', () => startScan());
 $('#annulla').addEventListener('click', () => { closeScanner(); scan = null; hint(''); showResult(); });
 $('#fine').addEventListener('click', () => finishScan());
 $('#riprendi').addEventListener('click', () => { if (scan) startMedia(); });
+$('#campo').addEventListener('click', () => segnaCampo());
 showResult();

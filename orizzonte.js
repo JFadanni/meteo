@@ -412,9 +412,38 @@ const Orizzonte = (() => {
     return cells;
   }
   // Quanto sole diretto lascia passare un albero segnato a mano (multipli di 1/9: la precisione della maschera salvata).
-  // Rado: chioma leggera o albero spoglio d'inverno, i rami tolgono circa metà del sole. Fitto: sempreverde o chioma
-  // piena di foglie, passa circa un decimo.
-  const ALBERO = { rado: 5 / 9, fitto: 1 / 9 };
+  // Rado: chioma leggera o albero spoglio, i rami tolgono circa metà del sole. Fitto: sempreverde o chioma piena di
+  // foglie, passa circa un decimo. Caduco: un albero che perde le foglie, rado d'inverno e fitto d'estate (Core.leafCover).
+  const ALBERO = { rado: C.HZ_TREE.bare, fitto: C.HZ_TREE.leafy, caduco: C.HZ_DECIDUOUS };
+
+  // ---------------------------------------------------------------------------
+  // CAMPO VISIVO SEGNATO
+  // Quando lo stendino vede solo una parte attorno (un muro di lato, lo spigolo di un balcone incassato), chi misura
+  // segna i due bordi col mirino: fuori dal campo c'è un muro, e non serve inquadrarlo. inizio, fine: { az, giro } con
+  // az l'azimut del mirino e giro la rotazione cumulata fin lì (gradi, senza salti a 360°): il campo è quello percorso
+  // ruotando da un bordo all'altro, in un verso o nell'altro. { da, amp }: dal bordo da, amp gradi in senso orario;
+  // null se è quasi un giro intero (nessun muro).
+  function campoDa(inizio, fine) {
+    const d = fine.giro - inizio.giro, amp = Math.abs(d);
+    if (amp >= 350) return null;
+    return { da: wrap360(d >= 0 ? inizio.az : fine.az), amp };
+  }
+  const nelCampo = (campo, az) => !campo || wrap360(az - campo.da) <= campo.amp;
+  // il settore del sole (settoreSole) ristretto al campo visivo
+  function settoreNelCampo(sec, campo) {
+    const out = new Uint8Array(360);
+    for (let a = 0; a < 360; a++) out[a] = sec[a] && nelCampo(campo, a + 0.5) ? 1 : 0;
+    return out;
+  }
+  // Fuori dal campo visivo un muro: le celle, a ogni elevazione, diventano ostacolo pieno. Modifica cells.
+  function chiudiCampo(cells, campo) {
+    if (!campo) return cells;
+    for (let i = 0; i < C.HZ_NAZ; i++) {
+      if (nelCampo(campo, (i + 0.5) * C.HZ_STEP)) continue;
+      for (let j = 0; j < C.HZ_NEL; j++) cells[i * C.HZ_NEL + j] = 0;
+    }
+    return cells;
+  }
 
   // ---------------------------------------------------------------------------
   // FOTO PANORAMICA
@@ -524,7 +553,8 @@ const Orizzonte = (() => {
   return {
     FOV_DIAG, SEG, FOTO, ALBERO, rotazione, camera, versoCielo, versoFoto, assetto, angoloTra, fuocoDa, fovDa, declinazione, angDiff, wrap360,
     otsu, segmenta, lineaCielo, trovaSole, confrontoSole, correzioneSole, scorrimento, campioneFuoco, stimaFuoco,
-    nuovoAccumulo, accumula, maschera, settoreSole, copertura, correggi, dipingi, foto, aBase64, daBase64, median,
+    nuovoAccumulo, accumula, maschera, settoreSole, copertura, correggi, dipingi, campoDa, nelCampo, settoreNelCampo, chiudiCampo,
+    foto, aBase64, daBase64, median,
   };
 })();
 
