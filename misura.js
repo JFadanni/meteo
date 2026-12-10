@@ -1,15 +1,18 @@
 // misura.js — pagina "Ostacoli attorno allo stendino" (orizzonte.html): misura con la fotocamera e i sensori di
-// orientamento, risultato con i percorsi del sole, correzione a mano, salvataggio della sola maschera del cielo.
-// La logica (geometria, cielo/ostacolo, tarature) è in orizzonte.js.
+// orientamento, risultato con i percorsi del sole e la foto panoramica, correzione a mano (profilo, alberi, cielo),
+// salvataggio della maschera del cielo e, se chi misura lo sceglie, della foto. La logica è in orizzonte.js.
 //
 // Riservatezza: la fotocamera è accesa solo durante la misura, a bassa risoluzione, senza audio, e si spegne appena la
 // misura finisce o la pagina va in secondo piano. Ogni fotogramma viene ridotto a SMALL punti di lato in una tela mai
-// mostrata, letto, analizzato e scartato: sullo schermo si disegnano solo linee (la linea del cielo trovata, l'arco
-// del sole), mai pixel presi dalla fotocamera. Si salva sul telefono solo la maschera del cielo.
+// mostrata; durante la misura sullo schermo si disegnano solo linee (la linea del cielo trovata, l'arco del sole).
+// I fotogrammi piccoli restano in memoria fino a Fine, poi diventano la foto panoramica (mezzo grado per punto: volti
+// e targhe non si distinguono) e vengono scartati. La foto si vede nel risultato; sul telefono si conserva solo se si
+// lascia la spunta, in una chiave a parte (LS_FOTO), e si può eliminare da sola. Niente viene inviato.
 'use strict';
 
 const O = Orizzonte;
 const LS_FOV = 'bucato.fov';          // campo visivo tarato di questo telefono (gradi, diagonale)
+const LS_FOTO = 'bucato.orizzonte.foto';   // foto panoramica della misura salvata (solo se scelto): { v, az0, passo, w, h, rgb }
 const SMALL = 96;                     // lato lungo dei fotogrammi analizzati, in punti
 const MAX_FRAMES = 500;               // fotogrammi tenuti per il calcolo finale (solo la classificazione cielo/ostacolo)
 const MAX_SPEED = 12;                 // °/s: oltre, sensori e immagine non sono più allineati
@@ -24,8 +27,32 @@ const MONTHS = [['21 dic', `${YEAR}-12-21`], ['21 feb', `${YEAR}-02-21`], ['21 m
 const PATHS = [['21 giu', `${YEAR}-06-21`], ['21 mar', `${YEAR}-03-21`], ['21 dic', `${YEAR}-12-21`]];
 
 let scan = null;          // misura in corso
-let draft = null;         // risultato non ancora salvato: { cells, data, bussola, corr, fov, copertura }
-let editing = null;       // correzione a mano: { cells, undo: [] }
+let draft = null;         // risultato non ancora salvato: { cells, data, bussola, corr, fov, copertura, foto }
+let editing = null;       // correzione a mano: { cells, undo: [], brush }
+let vediFoto = true;      // grafico con la foto panoramica sotto (se c'è)
+let tieniFoto = true;     // salvare anche la foto (spunta nel risultato)
+
+// Foto panoramica conservata (O.foto, rgb in base64), decodificata una volta sola.
+let fotoMemo = { s: null, ft: null };
+function fotoSalvata() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(LS_FOTO)); } catch { /* niente */ }
+  if (!o || o.v !== 1 || typeof o.rgb !== 'string') return null;
+  if (fotoMemo.s !== o.rgb) {
+    const rgb = O.daBase64(o.rgb);
+    fotoMemo = { s: o.rgb, ft: rgb && rgb.length === o.w * o.h * 3 ? { az0: o.az0, passo: o.passo, w: o.w, h: o.h, rgb } : null };
+  }
+  return fotoMemo.ft;
+}
+// true se salvata; false se la memoria del browser è piena (la misura si salva lo stesso, senza foto)
+function salvaFoto(ft) {
+  try {
+    localStorage.setItem(LS_FOTO, JSON.stringify({ v: 1, az0: ft.az0, passo: ft.passo, w: ft.w, h: ft.h, rgb: O.aBase64(ft.rgb) }));
+    return true;
+  } catch { eliminaFoto(); return false; }
+}
+function eliminaFoto() { try { localStorage.removeItem(LS_FOTO); } catch { /* niente */ } fotoMemo = { s: null, ft: null }; }
+const fotoKB = ft => Math.round(ft.w * ft.h * 3 * 4 / 3 / 1024);   // dimensione in base64 (3 byte per punto)
 
 const dateIt = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); };
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -222,7 +249,6 @@ function processFrame(sc, v, now, tCap) {
     }
   }
   const seg = O.segmenta(px, W, H);
-  px = null;                                           // dell'immagine non resta nulla
   sc.n.tot++;
   drawOverlay(sc, cam, seg.ok ? seg : null);
 
@@ -233,7 +259,9 @@ function processFrame(sc, v, now, tCap) {
   else if (!seg.ok) why = seg.perche === 'buio' ? 'Troppo buio per distinguere il cielo.' : 'Inquadra il bordo tra il cielo e gli ostacoli.';
   if (!why) {
     sc.n.ok++;
-    const fr = { R, schermo, w: W, h: H, b: seg.b, v: seg.v };
+    const rgb = new Uint8Array(W * H * 3);              // il fotogramma piccolo, per la foto panoramica di fine misura
+    for (let i = 0, j = 0; i < px.length; i += 4) { rgb[j++] = px[i]; rgb[j++] = px[i + 1]; rgb[j++] = px[i + 2]; }
+    const fr = { R, schermo, w: W, h: H, b: seg.b, v: seg.v, rgb };
     if (sc.frames.length < MAX_FRAMES) sc.frames.push(fr);
     else sc.frames[Math.floor(Math.random() * MAX_FRAMES)] = fr;
     O.accumula(sc.acc, cam, seg, 2);
@@ -253,6 +281,7 @@ function processFrame(sc, v, now, tCap) {
     if (sc.recent.length > 30) sc.recent.shift();
     if (seg.alto > 0.5) why = 'Inclina un po’ in su: gli ostacoli escono dall’inquadratura.';
   }
+  px = null;
   drawCoverage(sc, pose.az);
   const cov = O.copertura(sc.acc, sc.sec, pose.az);
   if (!why) {
@@ -427,8 +456,10 @@ async function finishScan() {
     cells: O.maschera(acc), data: today, corr: Math.round(corr * 10) / 10, fov: Math.round(O.fovDa(sc.W, sc.H, f) * 10) / 10,
     bussola: sc.absMode ? (cs != null ? 'bussola+sole' : 'bussola') : 'sole', sole: cs != null ? Math.round(cs * 10) / 10 : null,
     copertura: Math.round(O.copertura(acc, sc.sec).quota * 100) / 100, fovTarato: !!sc.fEst,
+    foto: O.foto(sc.frames, { f, corr }),
   };
-  sc.frames = null;
+  sc.frames = null;                                      // i fotogrammi piccoli non servono più
+  tieniFoto = true;
   closeScanner(); scan = null;
   editing = null;
   showResult();
@@ -440,7 +471,7 @@ function current() {
   if (draft) return { ...draft, saved: false };
   const o = orizzonte.get();
   return o ? { cells: Float32Array.from(o.hz.cells), data: o.data, corr: o.corr, fov: o.fov, bussola: o.bussola, sole: o.sole ?? null,
-    copertura: o.copertura, attivo: o.attivo !== false, nome: o.nome, lat: o.lat, lon: o.lon, saved: true } : null;
+    copertura: o.copertura, attivo: o.attivo !== false, nome: o.nome, lat: o.lat, lon: o.lon, saved: true, foto: fotoSalvata() } : null;
 }
 
 function showIntro() {
@@ -464,7 +495,11 @@ function showResult() {
   const bussola = { bussola: `bussola del telefono, declinazione ${fmt1(O.declinazione(loc.lon, YEAR))}°`,
     'bussola+sole': `bussola corretta col sole (${r.sole >= 0 ? '+' : ''}${fmt1(r.sole)}°)`, sole: 'orientata col sole' }[r.bussola] || '';
 
+  const ft = r.foto && vediFoto ? r.foto : null;
   const chart = el('canvas', { class: 'hz-chart', 'aria-label': 'Sagoma degli ostacoli e percorsi del sole' });
+  const fotoBox = r.foto ? el('input', { type: 'checkbox', onchange: e => { vediFoto = e.target.checked; showResult(); } }) : null;
+  if (fotoBox) fotoBox.checked = vediFoto;
+  const brush = editing ? BRUSHES.find(b => b[0] === editing.brush) || BRUSHES[0] : null;
   const summary = el('div', { class: 'hz-summary' });
   const actions = el('div', { class: 'hz-actions' });
   box.replaceChildren(...kids(
@@ -473,23 +508,30 @@ function showResult() {
       (r.fov ? ` · campo visivo ${fmt1(r.fov)}°` : '')),
     far ? el('p', { class: 'ev-note' }, `⚠ Questa misura è di ${r.nome}, a ${Math.round(orizzonte.distKm(r, loc))} km dalla località dell’app (${loc.name}): qui non viene usata.`) : null,
     r.saved && !r.attivo ? el('p', { class: 'ev-note' }, 'Non usata nei calcoli (l’hai disattivata).') : null,
+    fotoBox ? el('label', { class: 'hz-toggle hz-foto-toggle' }, fotoBox, ' 📷 Mostra la foto di quello che ha visto la fotocamera') : null,
+    editing ? el('div', { class: 'hz-brushes', role: 'group', 'aria-label': 'Pennello' }, ...BRUSHES.map(([k, label]) =>
+      el('button', { type: 'button', class: `hz-brush${k === brush[0] ? ' on' : ''}`, 'aria-pressed': String(k === brush[0]),
+        onclick: () => { editing.brush = k; showResult(); } }, label))) : null,
+    editing ? el('p', { class: 'ev-note' }, brush[2]) : null,
     el('div', { class: 'hz-chart-wrap' }, chart),
     el('div', { class: 'hz-legend2 small muted' },
-      el('span', {}, el('i', { class: 'lg-obst' }), 'ostacoli'), el('span', {}, el('i', { class: 'lg-tree' }), 'in parte (rami, bordi)'),
+      el('span', {}, el('i', { class: 'lg-obst' }), 'ostacoli'), el('span', {}, el('i', { class: 'lg-tree' }), 'in parte (alberi, bordi)'),
+      ft ? el('span', {}, el('i', { class: 'lg-line' }), 'profilo') : null,
       el('span', {}, el('i', { class: 'lg-unk' }), 'non misurato'), el('span', {}, el('i', { class: 'lg-sun' }), 'sole oggi (ore)'),
       el('span', {}, el('i', { class: 'lg-sun2' }), '21 giu, mar, dic')),
-    editing ? el('p', { class: 'ev-note' }, '✏️ Tocca il grafico dove finisce l’ostacolo: in quel punto (±3°) il bordo passa lì. Trascina per ridisegnare un tratto.') : null,
     summary,
     r.copertura != null && r.copertura < 0.9 ? el('p', { class: 'ev-note' },
       `Parte del percorso del sole non è stata inquadrata (${Math.round((1 - r.copertura) * 100)}%, tratteggio): lì l’app non mette ostacoli.`) : null,
     actions,
-    el('p', { class: 'muted small' }, '🔒 Nessuna immagine è stata salvata: resta solo questa mappa del cielo, su questo telefono.'),
+    el('p', { class: 'muted small' }, !r.foto ? '🔒 Nessuna immagine è stata salvata: resta solo questa mappa del cielo, su questo telefono.'
+      : r.saved ? `🔒 Su questo telefono ci sono la mappa del cielo e la foto panoramica a bassa risoluzione (mezzo grado per punto). Non vengono inviate a nessuno.`
+        : '🔒 La foto è solo in memoria e sparisce chiudendo la pagina, a meno che tu non la conservi. Non viene inviata a nessuno.'),
   ));
-  drawChart(chart, hz);
+  drawChart(chart, hz, ft);
   renderSummary(summary, hz);
 
   if (editing) {
-    bindEditing(chart);
+    bindEditing(chart, ft);
     actions.append(
       el('button', { type: 'button', class: 'primary', onclick: () => {
         if (draft) draft.cells = editing.cells;
@@ -504,7 +546,10 @@ function showResult() {
     return;
   }
   if (!r.saved) {
+    const keep = r.foto ? el('input', { type: 'checkbox', onchange: e => { tieniFoto = e.target.checked; } }) : null;
+    if (keep) keep.checked = tieniFoto;
     actions.append(
+      keep ? el('label', { class: 'hz-toggle hz-keep' }, keep, ` Conserva anche la foto su questo telefono (circa ${fotoKB(r.foto)} kB), per rivederla e correggere in seguito`) : '',
       el('button', { type: 'button', class: 'primary', onclick: save }, 'Salva e usa nel calcolo'),
       el('button', { type: 'button', class: 'hz-sec', onclick: () => { editing = { cells: Float32Array.from(r.cells), undo: [] }; showResult(); } }, '✏️ Correggi a mano'),
       el('button', { type: 'button', class: 'hz-sec', onclick: () => { draft = null; startScan(); } }, 'Rifai la misura'),
@@ -517,8 +562,11 @@ function showResult() {
       el('a', { href: './', class: 'primary hz-link' }, 'Torna alle previsioni'),
       el('button', { type: 'button', class: 'hz-sec', onclick: () => { editing = { cells: Float32Array.from(r.cells), undo: [] }; showResult(); } }, '✏️ Correggi a mano'),
       el('button', { type: 'button', class: 'hz-sec', onclick: () => startScan() }, 'Rifai la misura'),
+      r.foto ? el('button', { type: 'button', class: 'linkish danger', onclick: () => {
+        eliminaFoto(); setStatus('Foto eliminata: resta la mappa del cielo.'); showResult();
+      } }, 'Elimina la foto (la misura resta)') : '',
       el('button', { type: 'button', class: 'linkish danger', onclick: e => {
-        if (e.target.dataset.sure) { orizzonte.remove(); setStatus('Misura eliminata.'); showIntro(); return; }
+        if (e.target.dataset.sure) { orizzonte.remove(); eliminaFoto(); setStatus('Misura eliminata.'); showIntro(); return; }
         e.target.dataset.sure = '1'; e.target.textContent = 'Tocca di nuovo per eliminare la misura';
       } }, 'Elimina la misura'));
   }
@@ -529,10 +577,22 @@ const strip = o => { const { hz, ...rest } = o; return rest; };
 function save() {
   orizzonte.set({ v: 1, data: draft.data, lat: loc.lat, lon: loc.lon, nome: loc.name, cielo: Core.encodeHorizon(draft.cells), attivo: true,
     bussola: draft.bussola, sole: draft.sole, corr: draft.corr, fov: draft.fov, copertura: draft.copertura });
+  let msg = 'Salvato: le previsioni ora tengono conto degli ostacoli.';
+  if (draft.foto && tieniFoto) { if (!salvaFoto(draft.foto)) msg += ' La foto non è stata conservata: la memoria del browser è piena.'; }
+  else eliminaFoto();                                   // quella vecchia era di un'altra misura
   draft = null;
-  setStatus('Salvato: le previsioni ora tengono conto degli ostacoli.');
+  setStatus(msg);
   showResult();
 }
+
+// Pennelli della correzione a mano: [chiave, etichetta, spiegazione]
+const BRUSHES = [
+  ['profilo', '✏️ Profilo', 'Tocca dove finisce l’ostacolo: lì (±3°) sotto diventa ostacolo pieno e sopra cielo. Trascina per ridisegnare un tratto. ' +
+    'Fai prima il profilo e poi gli alberi: il profilo cancella quello che c’è sopra.'],
+  ['rado', '🌳 Albero rado', 'Passa il dito sopra la chioma: lascia passare circa metà del sole (albero spoglio d’inverno, chioma leggera).'],
+  ['fitto', '🌲 Albero fitto', 'Passa il dito sopra la chioma: lascia passare poco sole (sempreverde, chioma piena di foglie).'],
+  ['cielo', '☁️ Cielo', 'Passa il dito dove in realtà c’è cielo: una nuvola presa per un ostacolo, un buco tra due palazzi.'],
+];
 
 // ---------- grafico: azimut in orizzontale, elevazione in verticale ----------
 // Intervallo di azimut mostrato: il percorso del sole nell'anno (per il balcone: davanti alla facciata) ± 20°.
@@ -561,7 +621,7 @@ function chartGeom(canvas) {
     Y: e => padT + plotH * (1 - e / EL_MAX),
     inv: (x, y) => ({ az: O.wrap360(a0 + (x - padL) * (a1 - a0) / plotW), el: (1 - (y - padT) / plotH) * EL_MAX }) };
 }
-function drawChart(canvas, hz) {
+function drawChart(canvas, hz, ft = null) {
   const G = chartGeom(canvas), { dpr } = G;
   canvas.style.height = `${G.h}px`;
   canvas.width = Math.round(G.w * dpr); canvas.height = Math.round(G.h * dpr);
@@ -573,8 +633,18 @@ function drawChart(canvas, hz) {
   const grad = g.createLinearGradient(0, G.Y(EL_MAX), 0, G.Y(0));
   grad.addColorStop(0, dark ? '#2f5f96' : '#bfdbfe'); grad.addColorStop(1, dark ? '#4a7bb5' : '#eff6ff');
   g.fillStyle = grad; g.fillRect(G.padL, G.padT, G.plotW, G.plotH);
-  // celle: ostacoli (opachi in proporzione), non misurate tratteggiate
   const S = Core.HZ_STEP, NE = Core.HZ_NEL, span = G.a1 - G.a0;
+  // la foto panoramica sotto (stessi assi), ripetuta ogni 360° perché l'intervallo del grafico può scavalcare il nord
+  if (ft) {
+    const img = fotoImmagine(ft), k = G.plotW / span, top = ft.h * ft.passo;
+    g.save(); g.beginPath(); g.rect(G.padL, G.padT, G.plotW, G.plotH); g.clip();
+    g.imageSmoothingEnabled = true;
+    for (let a = ft.az0 + 360 * Math.floor((G.a0 - ft.az0) / 360) - 360; a < G.a1; a += 360) {
+      g.drawImage(img, G.padL + (a - G.a0) * k, G.Y(top), ft.w * ft.passo * k, G.Y(0) - G.Y(top));
+    }
+    g.restore();
+  }
+  // celle: ostacoli (opachi in proporzione; sopra la foto solo velati), non misurate tratteggiate
   const hatch = g.createPattern(hatchTile(dark), 'repeat');
   for (let k = 0; k < Math.ceil(span / S); k++) {
     const az = G.a0 + k * S, i = Math.floor(O.wrap360(az) / S) % Core.HZ_NAZ;
@@ -583,10 +653,29 @@ function drawChart(canvas, hz) {
       const v = hz.cells[i * NE + j], y = G.Y(Math.min(EL_MAX, (j + 1) * S)), hh = G.Y(j * S) - y + 0.6;
       if (Number.isNaN(v)) { g.fillStyle = hatch; g.fillRect(x, y, w, hh); continue; }
       if (v >= 0.97) continue;
-      const a = Math.min(1, (1 - v) * 1.1), o = a >= 0.95 ? 0 : 0.6;     // semitrasparenti senza sovrapporsi (niente griglia)
+      const a = ft ? 0.45 * (1 - v) : Math.min(1, (1 - v) * 1.1), o = a >= 0.95 ? 0 : 0.6;   // semitrasparenti senza sovrapporsi (niente griglia)
       g.fillStyle = dark ? `rgba(2, 6, 23, ${a})` : `rgba(51, 65, 85, ${a})`;
       g.fillRect(x, y, w - o, hh - o);
     }
+  }
+  // sopra la foto, il profilo: il bordo superiore di ciò che non è cielo (ostacoli e alberi), colonna per colonna
+  if (ft) {
+    g.save(); g.beginPath(); g.rect(G.padL, G.padT, G.plotW, G.plotH); g.clip();
+    g.beginPath();
+    let on = false;
+    for (let c = 0; c < Math.ceil(span / S); c++) {
+      const i = Math.floor(O.wrap360(G.a0 + c * S) / S) % Core.HZ_NAZ;
+      let top = null;
+      for (let j = NE - 1; j >= 0; j--) { const v = hz.cells[i * NE + j]; if (!Number.isNaN(v) && v <= 0.7) { top = (j + 1) * S; break; } if (!Number.isNaN(v)) top = 0; }
+      if (top == null) { on = false; continue; }                       // colonna non misurata
+      const x0 = G.padL + c * S * G.plotW / span, x1 = x0 + S * G.plotW / span, y = G.Y(Math.min(EL_MAX, top));
+      if (on) g.lineTo(x0, y); else g.moveTo(x0, y);
+      g.lineTo(x1, y); on = true;
+    }
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(0, 0, 0, 0.55)'; g.lineWidth = 3.5; g.stroke();
+    g.strokeStyle = '#22d3ee'; g.lineWidth = 1.6; g.stroke();
+    g.restore();
   }
   // assi
   g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(G.padL, G.padT, G.plotW, G.plotH);
@@ -629,6 +718,19 @@ function drawChart(canvas, hz) {
   }
   g.restore();
 }
+// la foto panoramica come immagine (i punti non visti trasparenti), costruita una volta per foto
+let fotoCache = { ft: null, c: null };
+function fotoImmagine(ft) {
+  if (fotoCache.ft === ft) return fotoCache.c;
+  const c = document.createElement('canvas'); c.width = ft.w; c.height = ft.h;
+  const g = c.getContext('2d'), img = g.createImageData(ft.w, ft.h), d = img.data, s = ft.rgb;
+  for (let p = 0, q = 0; p < s.length; p += 3, q += 4) {
+    d[q] = s[p]; d[q + 1] = s[p + 1]; d[q + 2] = s[p + 2]; d[q + 3] = s[p] || s[p + 1] || s[p + 2] ? 255 : 0;
+  }
+  g.putImageData(img, 0, 0);
+  fotoCache = { ft, c };
+  return c;
+}
 function drawPath(g, G, pts) {
   g.beginPath();
   pts.forEach((p, k) => { const x = G.X(p.az), y = G.Y(Math.min(p.el, EL_MAX)); if (k) g.lineTo(x, y); else g.moveTo(x, y); });
@@ -643,16 +745,18 @@ function hatchTile(dark) {
   return t;
 }
 
-// correzione a mano sul grafico: tocco o trascinamento
-function bindEditing(canvas) {
+// correzione a mano sul grafico: tocco o trascinamento, col pennello scelto
+function bindEditing(canvas, ft) {
   canvas.classList.add('editing');
   let down = false;
   const apply = e => {
     const r = canvas.getBoundingClientRect(), G = chartGeom(canvas);
     const p = G.inv(e.clientX - r.left, e.clientY - r.top);
     if (p.el < -2 || p.el > EL_MAX + 2) return;
-    O.correggi(editing.cells, p.az, Math.max(0, Math.min(EL_MAX, p.el)), 6);
-    drawChart(canvas, Core.decodeHorizon(Core.encodeHorizon(editing.cells)));
+    const el = Math.max(0, Math.min(EL_MAX, p.el)), b = editing.brush || 'profilo';
+    if (b === 'profilo') O.correggi(editing.cells, p.az, el, 6);
+    else O.dipingi(editing.cells, p.az, el, b === 'cielo' ? 1 : O.ALBERO[b], 4);
+    drawChart(canvas, Core.decodeHorizon(Core.encodeHorizon(editing.cells)), ft);
   };
   canvas.addEventListener('pointerdown', e => {
     down = true;

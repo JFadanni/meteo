@@ -10,7 +10,7 @@ const LS_CACHE = 'bucato.cache';
 
 // Version of the app files: the same as CACHE in sw.js ('bucato-' + VERSIONE), checked by test/versione.test.js.
 // Shown at the bottom of every page, so it is easy to see which version the phone is running.
-const VERSIONE = 'v19';
+const VERSIONE = 'v20';
 const DEFAULT_LOC = { name: 'Padova', lat: 45.4064, lon: 11.8768, zoneId: null };
 
 const $ = s => document.querySelector(s);
@@ -62,9 +62,10 @@ function sanitizeSetup(v) {
   };
 }
 
-// Obstacles around the rack (buildings, trees), measured with the camera on orizzonte.html. Only the sky mask is kept,
-// on this phone: never an image. Kept apart from `setup`, so it never ends up in the configuration copied for GitHub
-// (the repository is public, and a skyline is enough to recognise a place).
+// Obstacles around the rack (buildings, trees), measured with the camera on orizzonte.html. The sky mask is kept on this
+// phone and, only if the user chooses so, a blurred panorama (half a degree per pixel) in its own key
+// (bucato.orizzonte.foto, written by misura.js). Both are kept apart from `setup`, so they never end up in the
+// configuration copied for GitHub (the repository is public, and a skyline is enough to recognise a place).
 // bucato.orizzonte = { v: 1, data, lat, lon, nome, cielo (Core.encodeHorizon), attivo, bussola, corr, fov, copertura }
 // It applies within HZ_RADIUS_KM of where it was measured: elsewhere the rack is not there.
 const LS_HZ = 'bucato.orizzonte', HZ_RADIUS_KM = 2;
@@ -77,7 +78,7 @@ const orizzonte = {
     return hzMemo.hz ? { ...o, hz: hzMemo.hz } : null;
   },
   set(o) { store.set(LS_HZ, o); },
-  remove() { try { localStorage.removeItem(LS_HZ); } catch { /* ignore */ } },
+  remove() { try { localStorage.removeItem(LS_HZ); localStorage.removeItem(`${LS_HZ}.foto`); } catch { /* ignore */ } },
   distKm(o, p) { return Core.stationDistance(o, p.lat, p.lon, null).dKm; },
   // the measured horizon for place p ({ lat, lon }), if in use and measured within HZ_RADIUS_KM; else null
   at(p) { const o = this.get(); return o && o.attivo !== false && p && this.distKm(o, p) <= HZ_RADIUS_KM ? o.hz : null; },

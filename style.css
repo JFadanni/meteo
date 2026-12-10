@@ -331,6 +331,14 @@ button.place-chip { padding: 6px 12px; cursor: pointer; }
 .hz-toggle { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-weight: 600; }
 .hz-toggle input { width: 20px; height: 20px; }
 .linkish.danger { color: var(--c-bad); }
+.hz-foto-toggle { font-weight: 500; margin: 6px 0 0; }
+.hz-keep { font-weight: 500; font-size: 14px; align-items: flex-start; }
+.hz-keep input { flex: none; margin-top: 1px; }
+.lg-line { background: #22d3ee; height: 3px !important; vertical-align: 3px !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.hz-brushes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.hz-brush { padding: 8px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  font: inherit; font-size: 14px; cursor: pointer; }
+.hz-brush.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
 
 /* the scanner: full screen, dark, camera view with lines drawn over it */
 body.hz-scanning { overflow: hidden; }

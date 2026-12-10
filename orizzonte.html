@@ -36,11 +36,12 @@
           Guarda lo schermo, non il sole.</li>
       </ol>
       <div class="hz-privacy">
-        <b>🔒 Le immagini restano nel telefono e non vengono salvate.</b> Ogni fotogramma viene rimpicciolito a circa 70×100 punti
-        (circa un grado l’uno: volti e targhe non si distinguono), se ne ricava solo dove c’è cielo, e poi viene scartato.
-        Sul telefono resta solo la mappa del cielo: in ogni direzione, fino a che altezza arrivano gli ostacoli.
-        Non viene inviata a nessuno e non entra nella configurazione delle località per GitHub, perché la sagoma
-        dell’orizzonte basta a riconoscere un luogo.
+        <b>🔒 Le immagini restano nel telefono.</b> Ogni fotogramma viene rimpicciolito a circa 70×100 punti
+        (meno di un grado l’uno: volti e targhe non si distinguono) e se ne ricava dove c’è cielo. Con i fotogrammi
+        rimpiccioliti, a fine misura l’app compone una foto panoramica sfocata, per controllare e correggere il risultato;
+        poi li scarta. Sul telefono resta la mappa del cielo (in ogni direzione, fino a che altezza arrivano gli ostacoli)
+        e, solo se lo scegli, la foto, che puoi eliminare quando vuoi. Nulla viene inviato, e niente di tutto questo entra
+        nella configurazione delle località per GitHub, perché la sagoma dell’orizzonte basta a riconoscere un luogo.
       </div>
       <p id="intro-where" class="muted small"></p>
       <button id="start" type="button" class="primary">📷 Inizia la misura</button>
@@ -69,6 +70,11 @@
         (o filtrata dai rami). La luce diffusa e la perdita di calore verso il cielo sereno diminuiscono con la parte di cielo
         nascosta; gli ostacoli rimandano un po’ di luce. Le altre regole del balcone (facciata, balcone di sopra) restano; in
         giardino la casa è già nella misura. La misura vale entro 2 km da dove l’hai fatta.</p>
+      <h4>Correggere a mano</h4>
+      <p>Sotto il grafico puoi vedere la foto panoramica, con la linea azzurra del profilo misurato. Con «Correggi a mano»
+        il pennello <i>Profilo</i> sposta il bordo degli ostacoli (sotto pieno, sopra cielo); <i>Albero rado</i> e
+        <i>Albero fitto</i> segnano una chioma che lascia passare circa metà o un decimo del sole diretto; <i>Cielo</i>
+        toglie un ostacolo sbagliato. Prima il profilo, poi gli alberi: il profilo cancella quello che c’è sopra.</p>
     </details>
   </main>
 

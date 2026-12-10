@@ -161,7 +161,7 @@ const W = 72, H = 96, F_TRUE = O.fuocoDa(W, H, 70);                 // la fotoca
     for (const p of [5, 20]) frames.push({ psi, p, Rtrue: orient(psi, p), Rmeas: orient(psi + ERR, p) });
   }
   // taratura del campo visivo da coppie successive (stessa inclinazione)
-  const segs = frames.map(fr => ({ ...fr, seg: O.segmenta(render(O.camera({ R: fr.Rtrue, w: W, h: H, f: F_TRUE })), W, H) }));
+  const segs = frames.map(fr => { const rgba = render(O.camera({ R: fr.Rtrue, w: W, h: H, f: F_TRUE })); return { ...fr, rgba, seg: O.segmenta(rgba, W, H) }; });
   const camMeas = { w: W, h: H, f: fDef };
   const camp = [];
   const byP = p => segs.filter(s => s.p === p && s.seg.ok);
@@ -196,6 +196,30 @@ const W = 72, H = 96, F_TRUE = O.fuocoDa(W, H, 70);                 // la fotoca
   check('copertura del settore del sole quasi completa', cov.quota > 0.85, `${Math.round(cov.quota * 100)}%, manca ${f1(cov.vicino)}`);
   const secB = O.settoreSole({ lat: LAT, lon: LON, setup: { site: 'balcone', facing: 'E' } });
   check('balcone a est: solo il mattino (azimut < 180°)', secB[100] && !secB[200]);
+
+  // ---------------- foto panoramica ----------------
+  const toRGB = rgba => { const o = new Uint8Array(rgba.length / 4 * 3); for (let i = 0, j = 0; i < rgba.length; i += 4) { o[j++] = rgba[i]; o[j++] = rgba[i + 1]; o[j++] = rgba[i + 2]; } return o; };
+  const ft = O.foto(segs.filter(x => x.seg.ok).map(x => ({ R: x.Rmeas, schermo: 0, w: W, h: H, rgb: toRGB(x.rgba) })), { f: fUse, corr: -ERR });
+  const pxAt = (az, el) => { const x = Math.floor(O.wrap360(az - ft.az0) / ft.passo), y = ft.h - 1 - Math.floor(el / ft.passo);
+    if (x >= ft.w || y < 0 || y >= ft.h) return null; const o = 3 * (y * ft.w + x); return [ft.rgb[o], ft.rgb[o + 1], ft.rgb[o + 2]]; };
+  const Fp = c => (c ? 2.5 * c[2] - 1.5 * c[0] : null);                 // "cielosità" come in segmenta
+  check('foto: ritagliata sulla parte vista (il nord non c’è), mezzo grado per punto',
+    ft && ft.passo === 0.5 && pxAt(0, 10) === null && pxAt(140, 20) !== null && ft.w * ft.passo < 300, ft && `${ft.w}×${ft.h} da ${ft.az0}°`);
+  check('foto: cielo sopra il palazzo, palazzo sotto', Fp(pxAt(140, 40)) - Fp(pxAt(140, 15)) > 150, `${f1(Fp(pxAt(140, 40)))} / ${f1(Fp(pxAt(140, 15)))}`);
+  // bordi del palazzo (120° e 165°) a 20° di elevazione: dove la cielosità attraversa la metà
+  const edges = [];
+  let prev = null;
+  for (let a = 100; a < 172; a += 0.5) {                               // fino a prima dell'albero (175°)
+    const v = Fp(pxAt(a, 20)), mid = (Fp(pxAt(100, 20)) + Fp(pxAt(140, 20))) / 2;
+    if (prev != null && (prev - mid) * (v - mid) < 0) edges.push(a);
+    prev = v;
+  }
+  check('foto allineata alla maschera: bordi del palazzo entro 1,5°', edges.length === 2 && Math.abs(edges[0] - 120) <= 1.5 && Math.abs(edges[1] - 165) <= 1.5,
+    edges.map(f1).join(' '));
+  const enc = O.aBase64(ft.rgb), dec = O.daBase64(enc);
+  check('foto: base64 andata e ritorno', dec && dec.length === ft.rgb.length && dec.every((v, i) => v === ft.rgb[i]) && enc.length === Math.ceil(ft.rgb.length / 3) * 4);
+  check('base64: lunghezze non multiple di 3 e stringhe non valide', [1, 2, 3, 4, 5].every(n => { const u = Uint8Array.from({ length: n }, (_, i) => 200 + i), d = O.daBase64(O.aBase64(u)); return d && d.length === n && d.every((v, i) => v === u[i]); })
+    && O.daBase64('ab$=') === null && O.daBase64('abc') === null);
 
   // ---------------- effetto sull'asciugatura ----------------
   const date = '2026-12-09', st = Core.sunTimes(date, LAT, LON);
@@ -266,9 +290,26 @@ const W = 72, H = 96, F_TRUE = O.fuocoDa(W, H, 70);                 // la fotoca
   const hzC = Core.decodeHorizon(Core.encodeHorizon(cells));
   check('correzione a mano: sotto il bordo ostacolo, sopra cielo, fuori dal pennello invariato',
     Core.horizonAt(hzC, 19, 90) === 0 && Core.horizonAt(hzC, 21, 90) === 1 && Core.horizonAt(hzC, 5, 100) === 1);
+  // pennello albero sopra il palazzo appena disegnato, poi un buco di cielo
+  O.dipingi(cells, 90, 26, O.ALBERO.rado);
+  const hzT = Core.decodeHorizon(Core.encodeHorizon(cells));
+  check('pennello albero rado: 8°×8° a metà sole, il palazzo sotto resta, fuori invariato',
+    Math.abs(Core.horizonAt(hzT, 26, 90) - 5 / 9) < 1e-6 && Math.abs(Core.horizonAt(hzT, 23, 87) - 5 / 9) < 1e-6 && Core.horizonAt(hzT, 15, 90) === 0
+    && Core.horizonAt(hzT, 32, 90) === 1 && Core.horizonAt(hzT, 26, 96) === 1);
+  O.dipingi(cells, 90, 10, 1, 2);
+  const hzS = Core.decodeHorizon(Core.encodeHorizon(cells));
+  check('pennello cielo: toglie l’ostacolo solo lì', Core.horizonAt(hzS, 10, 90) === 1 && Core.horizonAt(hzS, 15, 90) === 0);
+  // un albero (largo: il sole in un'ora fa circa 15° di azimut) davanti al sole di mezzogiorno: fitto lo toglie quasi
+  // tutto, rado circa metà
+  const noon = Core.sunTimes('2026-12-21', LAT, LON).solarNoon, sN = Core.solarPos('2026-12-21', noon, LAT, noon);
+  const treeCells = k => Core.decodeHorizon(Core.encodeHorizon(O.dipingi(new Float32Array(N).fill(1), sN.az, sN.el, O.ALBERO[k], 20)));
+  const visR = Core.sunVisibility(treeCells('rado'), '2026-12-21', noon, LAT, noon), visF = Core.sunVisibility(treeCells('fitto'), '2026-12-21', noon, LAT, noon);
+  check('albero davanti al sole: rado ≈ metà, fitto ≈ un decimo', Math.abs(visR - 5 / 9) < 0.05 && Math.abs(visF - 1 / 9) < 0.05, `${f1(visR * 100)}% / ${f1(visF * 100)}%`);
 }
 
-// ---------------- riservatezza: il codice della misura non salva né invia immagini ----------------
+// ---------------- riservatezza: il codice della misura non trasforma in file né invia immagini ----------------
+// La foto panoramica (scelta dell'utente) è a bassa risoluzione e resta nel localStorage del telefono, in una chiave
+// a parte che non entra nella configurazione per GitHub.
 {
   const root = path.join(typeof __dirname !== 'undefined' ? __dirname : 'test', '..');
   for (const f of ['orizzonte.js', 'misura.js']) {
@@ -276,9 +317,15 @@ const W = 72, H = 96, F_TRUE = O.fuocoDa(W, H, 70);                 // la fotoca
     if (!fs.existsSync(p)) { check(`${f} esiste`, false); continue; }
     const src = fs.readFileSync(p).toString().replace(/\/\/.*$/gm, '');                 // senza i commenti
     const bad = ['toDataURL', 'toBlob', 'MediaRecorder', 'ImageCapture', 'takePhoto', 'fetch(', 'XMLHttpRequest', 'sendBeacon',
-      'WebSocket', 'indexedDB', 'putImageData', 'createObjectURL'].filter(k => src.includes(k));
-    check(`${f}: nessuna via per salvare o inviare immagini`, !bad.length, bad.join(', '));
+      'WebSocket', 'indexedDB', 'createObjectURL', 'navigator.share', 'download'].filter(k => src.includes(k));
+    check(`${f}: nessuna via per trasformare in file o inviare immagini`, !bad.length, bad.join(', '));
   }
+  const mis = fs.existsSync(path.join(root, 'misura.js')) ? fs.readFileSync(path.join(root, 'misura.js')).toString() : '';
+  const small = Number((mis.match(/const SMALL = (\d+)/) || [])[1]);
+  check('fotogrammi analizzati piccoli (≤ 96 punti di lato) e foto a non meno di mezzo grado per punto', small > 0 && small <= 96 && O.FOTO.PASSO >= 0.5, `SMALL ${small}, passo ${O.FOTO.PASSO}°`);
+  const cfr = fs.existsSync(path.join(root, 'confronto.js')) ? fs.readFileSync(path.join(root, 'confronto.js')).toString() : '';
+  const exp = (cfr.match(/function hzExport\(\)[^\n]*/) || [''])[0];
+  check('nella configurazione per GitHub solo data e uso degli ostacoli, né maschera né foto', /data: o\.data, attivo:/.test(exp) && !/cielo|foto|lat|lon|nome/.test(exp), exp);
   const m = fs.existsSync(path.join(root, 'misura.js')) ? fs.readFileSync(path.join(root, 'misura.js')).toString() : '';
   check('misura.js: la fotocamera si spegne (track.stop) e chiede una risoluzione bassa', /\.stop\(\)/.test(m) && /width:\s*\{\s*ideal:\s*640/.test(m));
   check('misura.js: niente audio', /audio:\s*false/.test(m));

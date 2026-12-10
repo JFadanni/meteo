@@ -3,9 +3,10 @@
 // fotogrammi piccoli, accumulo nella maschera del cielo di Core (celle di Core.HZ_STEP gradi), tarature del campo
 // visivo e della bussola. La pagina è misura.js (orizzonte.html); test in test/orizzonte.test.js.
 //
-// Riservatezza: qui arrivano solo fotogrammi già rimpiccioliti a circa 72×96 punti (un punto ≈ 1°: un volto o una
-// targa non si distinguono), e di ognuno resta solo quanto cielo c'è in ogni punto. Nessuna immagine viene conservata,
-// disegnata o inviata: la pagina salva sul telefono solo la maschera del cielo (gradi di azimut × gradi di elevazione).
+// Riservatezza: qui arrivano solo fotogrammi già rimpiccioliti a circa 72×96 punti (un punto ≈ 0,7°: un volto o una
+// targa non si distinguono). Di ognuno resta quanto cielo c'è in ogni punto e, a fine misura, il suo contributo alla
+// foto panoramica alla stessa risoluzione (foto, mezzo grado per punto), che la pagina mostra sotto il grafico e
+// conserva sul telefono solo se chi misura lo sceglie. Nessuna immagine viene inviata.
 'use strict';
 
 const Orizzonte = (() => {
@@ -400,11 +401,130 @@ const Orizzonte = (() => {
     }
     return cells;
   }
+  // Pennello: le celle con il centro entro ±raggio gradi da (az, el) prendono il valore v (quota di cielo: 1 cielo,
+  // 0 ostacolo pieno, in mezzo un albero, ALBERO). Modifica cells e la restituisce.
+  function dipingi(cells, az, el, v, raggio = 4) {
+    const S = C.HZ_STEP, NE = C.HZ_NEL;
+    for (let i = 0; i < C.HZ_NAZ; i++) {
+      if (Math.abs(angDiff((i + 0.5) * S, az)) > raggio) continue;
+      for (let j = 0; j < NE; j++) if (Math.abs((j + 0.5) * S - el) <= raggio) cells[i * NE + j] = v;
+    }
+    return cells;
+  }
+  // Quanto sole diretto lascia passare un albero segnato a mano (multipli di 1/9: la precisione della maschera salvata).
+  // Rado: chioma leggera o albero spoglio d'inverno, i rami tolgono circa metà del sole. Fitto: sempreverde o chioma
+  // piena di foglie, passa circa un decimo.
+  const ALBERO = { rado: 5 / 9, fitto: 1 / 9 };
+
+  // ---------------------------------------------------------------------------
+  // FOTO PANORAMICA
+  // Per controllare e correggere la maschera: i fotogrammi della misura proiettati, con le tarature finali, su una
+  // griglia di FOTO.PASSO gradi (azimut × elevazione, da 0 a FOTO.EL_MAX), come il grafico del risultato. Mezzo grado
+  // per punto non aggiunge dettagli ai fotogrammi (≈ 0,7° per punto). In ogni punto la media dei fotogrammi che lo
+  // vedono, con il centro dell'inquadratura che pesa molto più dei bordi (meno immagini doppie dove i sensori sbagliano
+  // di un grado).
+  const FOTO = { PASSO: 0.5, EL_MAX: 72 };
+  // frames: [{ R, schermo, w, h, rgb: Uint8Array w·h·3 }] → { az0, passo, w, h, rgb: Uint8Array w·h·3 } ritagliata sulla
+  // parte vista: colonna x = azimut az0 + (x + ½)·passo, riga y = elevazione (h − y − ½)·passo (riga 0 in alto). I punti
+  // non visti sono 0,0,0 (quelli visti almeno 1 in un canale). null se non si è visto nulla.
+  function foto(frames, { f, corr = 0 }, passo = FOTO.PASSO) {
+    const NA = Math.round(360 / passo), NE = Math.round(FOTO.EL_MAX / passo);
+    const acc = new Float32Array(NA * NE * 4);
+    const sA = new Float64Array(NA), cA = new Float64Array(NA), sE = new Float64Array(NE), cE = new Float64Array(NE);
+    for (let i = 0; i < NA; i++) { const a = ((i + 0.5) * passo - corr) * RAD; sA[i] = Math.sin(a); cA[i] = Math.cos(a); }
+    for (let j = 0; j < NE; j++) { const e = (j + 0.5) * passo * RAD; sE[j] = Math.sin(e); cE[j] = Math.cos(e); }
+    for (const fr of frames) {
+      if (!fr.rgb) continue;
+      const { w, h, rgb } = fr, cam = camera({ R: fr.R, w, h, f, schermo: fr.schermo, corr });
+      // impronta del fotogramma: elevazioni e distanza in azimut dal centro, dai punti del bordo
+      const c = versoCielo(cam, cam.cx, cam.cy);
+      let eMin = 90, eMax = -90, dAz = 0;
+      const bordo = (x, y) => { const p = versoCielo(cam, x, y); eMin = Math.min(eMin, p.el); eMax = Math.max(eMax, p.el); dAz = Math.max(dAz, Math.abs(angDiff(p.az, c.az))); };
+      for (let x = 0; x <= w; x += 4) { bordo(x, 0); bordo(x, h); }
+      for (let y = 0; y <= h; y += 4) { bordo(0, y); bordo(w, y); }
+      if (eMax < 0) continue;
+      const j0 = Math.max(0, Math.floor(eMin / passo)), j1 = Math.min(NE - 1, Math.floor(eMax / passo));
+      const di = Math.ceil(Math.min(180, dAz + 1) / passo), ic = Math.floor(c.az / passo);
+      const R = cam.R, rt = cam.right, up = cam.up;
+      for (let d = -di; d <= di; d++) {
+        const i = (((ic + d) % NA) + NA) % NA;
+        for (let j = j0; j <= j1; j++) {
+          const dx = sA[i] * cE[j], dy = cA[i] * cE[j], dz = sE[j];
+          const d0 = R[0] * dx + R[3] * dy + R[6] * dz, d1 = R[1] * dx + R[4] * dy + R[7] * dz, d2 = R[2] * dx + R[5] * dy + R[8] * dz;
+          if (d2 > -1e-3) continue;
+          const k = -1 / d2, u = (d0 * rt[0] + d1 * rt[1]) * k, v = (d0 * up[0] + d1 * up[1]) * k;
+          const x = cam.cx + f * u - 0.5, y = cam.cy - f * v - 0.5;        // coordinate dei centri dei punti
+          if (x < 0 || y < 0 || x > w - 1 || y > h - 1) continue;
+          const x0 = Math.min(w - 2, Math.floor(x)), y0 = Math.min(h - 2, Math.floor(y)), fx = x - x0, fy = y - y0;
+          const p00 = 3 * (y0 * w + x0), p01 = p00 + 3, p10 = p00 + 3 * w, p11 = p10 + 3;
+          const w00 = (1 - fx) * (1 - fy), w01 = fx * (1 - fy), w10 = (1 - fx) * fy, w11 = fx * fy;
+          const wt = Math.exp(-6 * (u * u + v * v)), q = 4 * (i * NE + j);
+          for (let ch = 0; ch < 3; ch++) acc[q + ch] += wt * (w00 * rgb[p00 + ch] + w01 * rgb[p01 + ch] + w10 * rgb[p10 + ch] + w11 * rgb[p11 + ch]);
+          acc[q + 3] += wt;
+        }
+      }
+    }
+    // ritaglio: le colonne viste (sul cerchio: dopo il tratto vuoto più lungo) e le righe fino alla più alta vista
+    const col = new Uint8Array(NA);
+    let jTop = -1;
+    for (let i = 0; i < NA; i++) for (let j = 0; j < NE; j++) if (acc[4 * (i * NE + j) + 3] > 1e-4) { col[i] = 1; if (j > jTop) jTop = j; }
+    if (jTop < 0) return null;
+    let start = 0, n = NA;
+    if (col.includes(0)) {
+      let best = 0;
+      for (let i = 0; i < NA; i++) {
+        if (col[i] || !col[(i + NA - 1) % NA]) continue;
+        let len = 0;
+        while (len < NA && !col[(i + len) % NA]) len++;
+        if (len > best) { best = len; start = (i + len) % NA; }
+      }
+      n = NA - best;
+    }
+    const H = jTop + 1, out = new Uint8Array(n * H * 3);
+    for (let x = 0; x < n; x++) {
+      const i = (start + x) % NA;
+      for (let j = 0; j < H; j++) {
+        const q = 4 * (i * NE + j), wt = acc[q + 3];
+        if (!(wt > 1e-4)) continue;
+        const o = 3 * ((H - 1 - j) * n + x);
+        for (let ch = 0; ch < 3; ch++) out[o + ch] = clamp(Math.round(acc[q + ch] / wt), 1, 255);
+      }
+    }
+    return { az0: start * passo, passo, w: n, h: H, rgb: out };
+  }
+  // Base64, per conservare la foto (byte grezzi) nel localStorage del telefono.
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function aBase64(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i += 3) {
+      const a = u8[i], b = i + 1 < u8.length ? u8[i + 1] : 0, c = i + 2 < u8.length ? u8[i + 2] : 0, t = (a << 16) | (b << 8) | c;
+      s += B64[t >> 18] + B64[(t >> 12) & 63] + (i + 1 < u8.length ? B64[(t >> 6) & 63] : '=') + (i + 2 < u8.length ? B64[t & 63] : '=');
+    }
+    return s;
+  }
+  function daBase64(s) {
+    if (typeof s !== 'string' || s.length % 4) return null;
+    const val = new Int16Array(128).fill(-1);
+    for (let i = 0; i < 64; i++) val[B64.charCodeAt(i)] = i;
+    const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0, out = new Uint8Array(s.length / 4 * 3 - pad);
+    for (let i = 0, o = 0; i < s.length; i += 4) {
+      let t = 0;
+      for (let k = 0; k < 4; k++) {
+        const ch = s.charCodeAt(i + k), v = ch === 61 ? 0 : ch < 128 ? val[ch] : -1;
+        if (v < 0) return null;
+        t = (t << 6) | v;
+      }
+      if (o < out.length) out[o++] = t >> 16;
+      if (o < out.length) out[o++] = (t >> 8) & 255;
+      if (o < out.length) out[o++] = t & 255;
+    }
+    return out;
+  }
 
   return {
-    FOV_DIAG, SEG, rotazione, camera, versoCielo, versoFoto, assetto, angoloTra, fuocoDa, fovDa, declinazione, angDiff, wrap360,
+    FOV_DIAG, SEG, FOTO, ALBERO, rotazione, camera, versoCielo, versoFoto, assetto, angoloTra, fuocoDa, fovDa, declinazione, angDiff, wrap360,
     otsu, segmenta, lineaCielo, trovaSole, confrontoSole, correzioneSole, scorrimento, campioneFuoco, stimaFuoco,
-    nuovoAccumulo, accumula, maschera, settoreSole, copertura, correggi, median,
+    nuovoAccumulo, accumula, maschera, settoreSole, copertura, correggi, dipingi, foto, aBase64, daBase64, median,
   };
 })();
 

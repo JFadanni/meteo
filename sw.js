@@ -1,6 +1,6 @@
 // Service worker: cache the app shell so it opens offline; forecasts are always fetched live
 // (the app keeps the last forecast in localStorage as an offline fallback).
-const CACHE = 'bucato-v19';      // = 'bucato-' + VERSIONE in shared.js (test/versione.test.js)
+const CACHE = 'bucato-v20';      // = 'bucato-' + VERSIONE in shared.js (test/versione.test.js)
 const SHELL = ['./', 'index.html', 'confronto.html', 'orizzonte.html', 'style.css', 'core.js', 'shared.js', 'app.js', 'confronto.js', 'aggiorna.js',
   'orizzonte.js', 'misura.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
