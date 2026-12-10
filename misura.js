@@ -15,6 +15,9 @@ const MAX_FRAMES = 500;               // fotogrammi tenuti per il calcolo finale
 const MAX_SPEED = 12;                 // °/s: oltre, sensori e immagine non sono più allineati
 const FRAME_MS = 130;                 // al massimo ~7 fotogrammi al secondo
 const LAG_MS = 60;                    // ritardo tipico del video rispetto ai sensori, se il browser non dà l'istante di cattura
+const ABS_WAIT_MS = 1000;             // quanto aspettare la bussola prima di accontentarsi dell'orientamento relativo
+const NO_SENS_MS = 3000;              // dopo quanto, senza alcun dato dai sensori, spiegare il perché
+const GPS_WAIT_MS = 12000;            // quanto aspettare la posizione prima di accendere comunque la fotocamera
 const today = Core.todayYMD();
 const YEAR = Number(today.slice(0, 4));
 const MONTHS = [['21 dic', `${YEAR}-12-21`], ['21 feb', `${YEAR}-02-21`], ['21 mar', `${YEAR}-03-21`], ['21 apr', `${YEAR}-04-21`], ['21 giu', `${YEAR}-06-21`]];
@@ -45,7 +48,7 @@ async function startScan() {
       return setStatus('Senza il permesso per i sensori di orientamento non si può misurare.', true);
     }
   } catch { /* non è iOS */ }
-  scan = {
+  const sc = scan = {
     W: 0, H: 0, f: 0, fov0: savedFov(), fCamp: [], solCamp: [], frames: [], acc: O.nuovoAccumulo(),
     sec: O.settoreSole({ lat: loc.lat, lon: loc.lon, setup, anno: YEAR }), sens: null, absMode: null,
     decl: O.declinazione(loc.lon, YEAR), prev: null, recent: [], sensHist: [], tLast: 0, sole: null, corrSunUsed: 0, n: { tot: 0, ok: 0 },
@@ -53,7 +56,31 @@ async function startScan() {
   $('#scanner').hidden = false;
   $('#fine').disabled = true;
   document.body.classList.add('hz-scanning');
+  // dove sei: i percorsi del sole e la declinazione dipendono dal luogo. Prima della fotocamera, così le due richieste di
+  // permesso arrivano una alla volta; se la risposta tarda, la fotocamera parte lo stesso e la posizione vale quando arriva.
+  hint('Posizione: consenti a Firefox di sapere dove sei, serve per i percorsi del sole…');
+  await Promise.race([gpsPosition().then(applyPosition), new Promise(r => setTimeout(r, GPS_WAIT_MS))]);
+  if (scan !== sc) return;
   await startMedia();
+}
+
+const gpsPosition = () => new Promise(res => {
+  if (!navigator.geolocation) return res(null);
+  navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+});
+// Se sei a più di 2 km dalla località dell'app, la misura non varrebbe lì: l'app passa alla tua posizione, come con
+// "Usa la mia posizione" nella pagina principale. Più vicino non cambia nulla (la misura vale entro 2 km).
+function applyPosition(c) {
+  if (!c) return;
+  const p = { lat: c.latitude, lon: c.longitude };
+  if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon) || orizzonte.distKm(loc, p) <= HZ_RADIUS_KM) return;
+  const prima = loc.name;
+  loc = { name: `La mia posizione (${p.lat.toFixed(3)}, ${p.lon.toFixed(3)})`, lat: p.lat, lon: p.lon, zoneId: loc.zoneId };
+  store.set(LS_LOC, loc);
+  $('#place').textContent = loc.name;
+  if (scan) { scan.sec = O.settoreSole({ lat: loc.lat, lon: loc.lon, setup, anno: YEAR }); scan.decl = O.declinazione(loc.lon, YEAR); }
+  setStatus(`Sei a più di ${HZ_RADIUS_KM} km da ${prima}: la misura e le previsioni dell’app ora sono per la tua posizione.`);
+  if (!scan) showResult();
 }
 
 // fotocamera e sensori (anche per riprendere dopo una pausa)
@@ -93,17 +120,29 @@ function fitFrame(sc, v) {
   layoutOverlay();
 }
 
+// I browser mandano due flussi. 'deviceorientationabsolute': rispetto al nord magnetico (bussola). 'deviceorientation':
+// su Android (Firefox e Chrome) di solito relativo, dal giroscopio, con un nord arbitrario (absolute = false); Firefox lo
+// manda assoluto (absolute = true) solo finché non ha un sensore relativo. Il primo evento può essere dell'uno o
+// dell'altro: si usa la bussola appena arriva, e il relativo (orientato poi col sole) solo se la bussola non arriva entro
+// ABS_WAIT_MS. Mai i due insieme: hanno nord diversi. Nessun browser Android chiede un permesso per questi sensori.
 function startSensors(sc) {
-  const set = (e, abs) => {
+  sc.tSens ??= performance.now();
+  const take = (e, abs) => {
     if (e.alpha == null || e.beta == null || e.gamma == null) return;
-    if (sc.absMode == null) sc.absMode = abs;
+    const t = performance.now();
+    sc.tFirst ??= t;
+    if (sc.absMode == null) {
+      if (abs) sc.absMode = true;
+      else if (t - sc.tFirst >= ABS_WAIT_MS) sc.absMode = false;
+      else return;                                     // ancora in attesa della bussola
+    }
     if (abs !== sc.absMode) return;                    // un solo riferimento per tutta la misura
-    sc.sens = { R: O.rotazione(e.alpha, e.beta, e.gamma), t: performance.now() };
+    sc.sens = { R: O.rotazione(e.alpha, e.beta, e.gamma), t };
     sc.sensHist.push(sc.sens);
     if (sc.sensHist.length > 60) sc.sensHist.shift();
   };
-  sc.onAbs = e => { sc.gotAbs = true; set(e, true); };
-  sc.onRel = e => { if (!sc.gotAbs) set(e, e.absolute === true); };
+  sc.onAbs = e => take(e, true);
+  sc.onRel = e => take(e, e.absolute === true);
   addEventListener('deviceorientationabsolute', sc.onAbs);
   addEventListener('deviceorientation', sc.onRel);
 }
@@ -153,7 +192,14 @@ function sensAt(sc, t) {
 function processFrame(sc, v, now, tCap) {
   fitFrame(sc, v);
   const { W, H } = sc;
-  if (!sc.sens || now - sc.sens.t > 400) { drawOverlay(sc, null, null); hint('Aspetto i sensori di orientamento… Se non arrivano, questo telefono o browser non li fornisce.'); return; }
+  if (!sc.sens || now - sc.sens.t > 400) {
+    drawOverlay(sc, null, null);
+    hint(sc.tFirst == null && now - sc.tSens > NO_SENS_MS
+      ? 'Nessun dato dai sensori di orientamento. Firefox non chiede un permesso per i sensori: li dà senza chiedere. Se non arrivano, '
+        + 'questo telefono non li passa al browser: chiudi del tutto Firefox, riaprilo e riprova.'
+      : 'Aspetto i sensori di orientamento…');
+    return;
+  }
   const R = sensAt(sc, tCap).R, schermo = screenAngle();
   sc.ctx.drawImage(v, 0, 0, W, H);
   let px = sc.ctx.getImageData(0, 0, W, H).data;
@@ -401,8 +447,8 @@ function showIntro() {
   $('#result').hidden = true;
   $('#intro').hidden = false;
   const o = orizzonte.get();
-  $('#intro-where').textContent = `La misura vale per ${loc.name} e per 2 km attorno` +
-    (/^La mia posizione/.test(loc.name) ? '.' : ': se non è il punto esatto dove stendi, scegli prima “Usa la mia posizione” nella pagina principale.') +
+  $('#intro-where').textContent = `La misura vale per ${loc.name} e per ${HZ_RADIUS_KM} km attorno. All’inizio l’app chiede la posizione: ` +
+    `se sei più lontano, la misura e le previsioni passano al punto dove sei.` +
     (o && orizzonte.distKm(o, loc) > HZ_RADIUS_KM ? ` Quella salvata (${o.nome}) verrà sostituita.` : '');
 }
 
