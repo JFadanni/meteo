@@ -1,0 +1,1223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<previsioni>
+<data_emissione date="30/12/2026 alle 13:00" />
+<data_aggiornamento date="30/12 alle 16.00" />
+<meteogrammi>
+<meteogramma zoneid="1" name="Dolomiti Nord-Est">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/d2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max 1 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -2 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/d2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -3 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -10 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">70%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/d2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -1 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -8 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -7 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -13 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -3 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -11 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia nel pomeriggio/sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Fino ai fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modesta pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Localmente fino a fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Irregolarmente nuvoloso con schiarite</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Deboli nevicate sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Fino ai fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="2" name="Dolomiti Sud-Ovest">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/d2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max 1 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -2 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/d2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -3 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -10 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">70%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -1 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -8 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -7 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -13 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">max -3 C</TEMPERATURA2000>
+          <TEMPERATURA3000 title="Temperatura 3000m" type="text">max -11 C</TEMPERATURA3000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia nel pomeriggio/sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Fino ai fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modesta pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Localmente fino a fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Irregolarmente nuvoloso con schiarite</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Deboli nevicate sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Fino ai fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="3" name="Belluno e Prealpi orientali">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-1 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-2 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">70%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-3 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-5 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text"> C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text"> C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia nel pomeriggio/sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modesta pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Irregolarmente nuvoloso con schiarite</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Deboli nevicate sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Localmente fino a fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="4" name="Prealpi centrali">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e6.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-1 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-2 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">70%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">20%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-3 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-5 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text"> C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text"> C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia nel pomeriggio/sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modesta pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Irregolarmente nuvoloso con schiarite</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Deboli nevicate sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Localmente fino a fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="5" name="Pedemontana orientale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 8/10 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 2/4 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="6" name="Treviso e pianura orientale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 8/10 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="7" name="Veneziano orientale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 10/12 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="8" name="Prealpi occidentali">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1000m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e6.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-1 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-2 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">70%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">2 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">0 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">20%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 1200-1500 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text">-3 C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text">-5 C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA1500 title="Temperatura 1500m" type="text"> C</TEMPERATURA1500>
+          <TEMPERATURA2000 title="Temperatura 2000m" type="text"> C</TEMPERATURA2000>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia nel pomeriggio/sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900 m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e2.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvoloso o molto nuvoloso</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modesta pioggia/neve</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Oltre i 900m</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/e1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Irregolarmente nuvoloso con schiarite</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Deboli nevicate sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text">Localmente fino a fondovalle</QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="9" name="Vicenza e pedemontana">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 2/4 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 8/10 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 5/7 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="10" name="Padova e pianura centrale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">60%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 9/11 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="11" name="Venezia e laguna">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">60%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 9/11 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="12" name="Delta del Po">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sud</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 14/16 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 10/12 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="13" name="Rovigo e pianura meridionale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 11/13 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 9/11 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="14" name="Verona e pedemontana">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 2/4 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 8/10 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max -1/1 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="15" name="Area del Garda">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="16" name="Litorale nord">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Moderate piogge sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">80%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 10/12 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="17" name="Litorale centrale">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">60%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da nordest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 9/11 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 4/6 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Deboli da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 7/9 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+<meteogramma zoneid="18" name="Litorale sud">
+		<scadenza data="mer 30 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a5.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Molto nuvoloso</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 6/8 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Variabili</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text"></ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 3/5 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Modeste locali</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sud</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="gio 31 dicembre pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 14/16 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio notte/mattina">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/f2.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Poco nuvoloso con foschie/nebbie nelle ore pi&#249; fredde</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 1/3 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Assenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">0%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da ovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="ven  1 gennaio pomeriggio/sera">
+		<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a3.png</SIMBOLO>
+		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+          <TEMPERATURA title="Temperatura" type="text">max 10/12 C</TEMPERATURA>
+          <PRECIPITAZIONI title="Precipitazioni" type="text">Qualche pioggia verso sera</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">30%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+          <VENTO title="Vento" type="text">Moderati da sudovest</VENTO>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Buona</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="sab  2 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/a4.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nubi in aumento</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste intermittenti</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">40%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Discreta</ATTENDIBILITA>
+				</scadenza>
+				<scadenza data="dom  3 gennaio">
+					<SIMBOLO type="image">https://www.arpa.veneto.it/risorse/data-bollettini/meteo/icone/meteo/b1.png</SIMBOLO>
+         		<CIELO title="Cielo" type="text">Nuvolosit&#224; in diminuzione</CIELO>
+					<PRECIPITAZIONI title="Precipitazioni" type="text">Modeste sparse</PRECIPITAZIONI>
+					<PROBPREC title="Probabilita' precipitazione" type="text">50%</PROBPREC>
+					<QNEVE title="Quota neve" type="text"></QNEVE>
+					<ATTENDIBILITA title="Attendibilita'" type="text">Scarsa</ATTENDIBILITA>
+				</scadenza>
+</meteogramma>
+
+</meteogrammi>
+<AVVISO>
+<TITOLO><![CDATA[AVVISO METEO]]></TITOLO>
+<TESTO><![CDATA[Da mercoled&#236; sera e nella giornata di gioved&#236; tempo perturbato per l'ingresso di una depressione da nordovest, con precipitazioni a tratti diffuse; il limite della neve sar&#224; sui 1300-1500 m sulle Prealpi e dai 1000-1200 m sulle Dolomiti. Si segnalano quantitativi di neve al suolo fino a localmente moderati (10-30 cm) oltre i 1000 metri sulle Dolomiti, e vento a tratti forte sulle Prealpi occidentali a quote medie (dai 1500 metri).]]></TESTO>
+</AVVISO>
+</previsioni>
